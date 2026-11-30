@@ -34,6 +34,7 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/customer', require('./src/routes/customer'));
 app.use('/api/offers', customerOfferRouter);
 app.use('/api/banners', require('./src/routes/banners'));
+app.use('/api/content', require('./src/routes/content').router);
 app.use(notFound);
 app.use(errorHandler);
 

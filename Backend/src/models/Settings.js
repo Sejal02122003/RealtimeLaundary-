@@ -12,6 +12,119 @@ const AUTO_NOTIFICATIONS = {
   commissionCredited: 'Commission credited',
 };
 
+const policySectionSchema = new mongoose.Schema(
+  {
+    heading: { type: String, required: true, trim: true, maxlength: 100 },
+    body: { type: String, required: true, trim: true, maxlength: 2000 },
+  },
+  { _id: false },
+);
+
+const faqSchema = new mongoose.Schema(
+  {
+    question: { type: String, required: true, trim: true, maxlength: 200 },
+    answer: { type: String, required: true, trim: true, maxlength: 1000 },
+  },
+  { _id: false },
+);
+
+const audienceContentSchema = (defaults) => ({
+  termsTitle: { type: String, default: defaults.termsTitle, maxlength: 120 },
+  termsUpdatedAt: { type: Date, default: Date.now },
+  termsSections: { type: [policySectionSchema], default: () => defaults.termsSections },
+  privacyPolicy: { type: String, default: defaults.privacyPolicy, maxlength: 4000 },
+  supportTitle: { type: String, default: defaults.supportTitle, maxlength: 120 },
+  helplinePhone: { type: String, default: defaults.helplinePhone, maxlength: 30 },
+  whatsappNumber: { type: String, default: defaults.whatsappNumber, maxlength: 30 },
+  supportEmail: { type: String, default: defaults.supportEmail, maxlength: 120 },
+  supportHours: { type: String, default: defaults.supportHours, maxlength: 120 },
+  officeAddress: { type: String, default: defaults.officeAddress, maxlength: 240 },
+  emergencyNote: { type: String, default: defaults.emergencyNote, maxlength: 500 },
+  faqs: { type: [faqSchema], default: () => defaults.faqs },
+});
+
+const DEFAULT_USER_CONTENT = {
+  termsTitle: 'Customer Terms & Conditions',
+  termsSections: [
+    {
+      heading: 'Pickup & Delivery',
+      body: 'Orders are collected within your chosen pickup slot. Standard turnaround is 48 hours unless specified otherwise for delicate or dry-clean garments.',
+    },
+    {
+      heading: 'Pricing, Offers & GST',
+      body: 'All service prices, platform fees, delivery fees, applicable coupon discounts and GST are shown transparently on your bill before checkout.',
+    },
+    {
+      heading: 'Cancellations & Refunds',
+      body: 'You may cancel a booking any time before pickup; prepaid or wallet amounts return to your FreshFold wallet. After pickup, submit a refund request from your order details page.',
+    },
+    {
+      heading: 'Garment Care & OTP Handover',
+      body: 'Share your pickup OTP when handing over garments and share your delivery OTP only after inspecting your delivered clothes.',
+    },
+  ],
+  privacyPolicy:
+    'We collect your name, phone number, pickup/delivery addresses and GPS coordinates strictly to fulfil laundry bookings, assign delivery partners and send order updates.',
+  supportTitle: 'Customer Support & Helpline',
+  helplinePhone: '+91 1800 120 4500',
+  whatsappNumber: '+91 98765 43210',
+  supportEmail: 'support@freshfold.in',
+  supportHours: 'Daily, 8:00 AM – 10:00 PM IST',
+  officeAddress: 'FreshFold Central Hub, Vijay Nagar, Indore',
+  emergencyNote: 'Need help with a live pickup or missing item? Call our helpline with your order code (e.g. #FF-1042).',
+  faqs: [
+    {
+      question: 'How do I apply a coupon or offer?',
+      answer: 'Browse active offers in the Offers & Coupons section or enter a promo code on the checkout Review screen before placing your order.',
+    },
+    {
+      question: 'When are refunds credited?',
+      answer: 'Cancelled prepaid orders and approved refunds are credited immediately to your FreshFold wallet.',
+    },
+  ],
+};
+
+const DEFAULT_DRIVER_CONTENT = {
+  termsTitle: 'Driver Partner Terms & Conditions',
+  termsSections: [
+    {
+      heading: 'Partner Verification & Compliance',
+      body: 'Drivers must maintain valid identity documents, an active driving licence and up-to-date vehicle registration. Expired documents automatically pause dispatch eligibility.',
+    },
+    {
+      heading: 'Trip Acceptance & OTP Protocol',
+      body: 'Verify garment bag counts and collect the customer pickup OTP before leaving the doorstep. Never mark a delivery complete without verifying the customer delivery OTP.',
+    },
+    {
+      heading: 'Cash-on-Delivery (COD) Settlement',
+      body: 'All COD cash collected from customers must be accurately recorded in the app and deposited at the hub within the settlement schedule.',
+    },
+    {
+      heading: 'Payouts & Platform Commission',
+      body: 'Trip earnings are calculated from measured trip distance and active zone per-km rates, net of applicable platform commission and GST.',
+    },
+  ],
+  privacyPolicy:
+    'While you are online, the driver app collects live GPS coordinates to offer nearby trips, calculate trip distance and share live arrival status with customers.',
+  supportTitle: 'Driver Partner Helpline',
+  helplinePhone: '+91 1800 120 4599',
+  whatsappNumber: '+91 98765 43211',
+  supportEmail: 'partners@freshfold.in',
+  supportHours: 'Daily, 7:00 AM – 11:00 PM IST',
+  officeAddress: 'FreshFold Partner Desk, Vijay Nagar, Indore',
+  emergencyNote: 'Facing customer unavailability, wrong address or vehicle breakdown during an active trip? Call the Partner Helpline immediately.',
+  faqs: [
+    {
+      question: 'Why am I not receiving trip offers?',
+      answer: 'Ensure your status is Online, GPS permission is granted, and your driving licence is valid and verified.',
+    },
+    {
+      question: 'How are trip payouts settled?',
+      answer: 'Completed trip earnings appear in your History & Earnings tab and are settled by the operations team against your payout reference.',
+    },
+  ],
+};
+
 const slotSchema = new mongoose.Schema(
   { id: String, label: String, start: String, end: String, open: Boolean },
   { _id: false },
@@ -95,6 +208,10 @@ const settingsSchema = new mongoose.Schema({
     walletCombinableWithOffers: { type: Boolean, default: true },
     maxWalletUsagePercent: { type: Number, default: 100, min: 0, max: 100 },
     showIneligibleOffers: { type: Boolean, default: true },
+  },
+  legalAndSupport: {
+    user: audienceContentSchema(DEFAULT_USER_CONTENT),
+    driver: audienceContentSchema(DEFAULT_DRIVER_CONTENT),
   },
 });
 

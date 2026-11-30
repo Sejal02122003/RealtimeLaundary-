@@ -9,6 +9,7 @@ import History from './pages/History.jsx'
 import Profile from './pages/Profile.jsx'
 import Verification from './pages/Verification.jsx'
 import VerificationStep from './pages/VerificationStep.jsx'
+import Support from './pages/Support.jsx'
 
 const PUBLIC_ROUTES = { '/': Login, '/register': Register }
 const PRIVATE_ROUTES = {
@@ -16,6 +17,7 @@ const PRIVATE_ROUTES = {
   '/history': History,
   '/profile': Profile,
   '/verification': Verification,
+  '/support': Support,
 }
 
 export default function App() {

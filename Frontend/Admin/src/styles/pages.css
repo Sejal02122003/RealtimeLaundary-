@@ -1730,6 +1730,40 @@
   max-width: 780px;
 }
 
+.content-editor__main {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
+.content-editor__main .block + .block {
+  margin-top: 0;
+}
+
+.content-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.content-item-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  background: var(--surface);
+  border: 1px solid var(--card-border);
+  border-radius: 14px;
+}
+
+.content-preview-card {
+  padding: 14px;
+  background: var(--surface);
+  border: 1px solid var(--card-border);
+  border-radius: 14px;
+}
+
 @media (max-width: 1180px) {
   .offer-dash-grid,
   .offer-builder {

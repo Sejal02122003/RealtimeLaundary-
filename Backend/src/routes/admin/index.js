@@ -21,5 +21,6 @@ router.use('/referrals', require('./referrals'));
 router.use('/finance', require('./finance'));
 router.use('/reports', require('./reports'));
 router.use('/notifications', require('./notifications'));
+router.use('/content', require('./content'));
 
 module.exports = router;

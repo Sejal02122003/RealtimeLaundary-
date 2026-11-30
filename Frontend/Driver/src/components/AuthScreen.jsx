@@ -7,6 +7,7 @@ import Logo from '../../../User/src/components/Logo.jsx'
 import Icon from './Icon.jsx'
 import OtpFields, { useOtpRequest } from './OtpFields.jsx'
 import VanArt from './VanArt.jsx'
+import { DriverAuthLegalBar } from './DriverPolicies.jsx'
 
 const PHONE_KEY = 'freshfold-driver-phone'
 const DEMO_PHONE = '99887 76655'
@@ -134,6 +135,7 @@ export default function AuthScreen({ register = false }) {
         >
           {register ? 'Already registered? Log in' : 'New driver? Register and get verified'}
         </button>
+        <DriverAuthLegalBar />
       </form>
     </main>
   )

@@ -80,6 +80,12 @@ const ICONS = {
     </>
   ),
   reports: <path d="M4 20.500h16M7 17v-5M12 17V4.500M17 17V9" />,
+  support: (
+    <>
+      <path d="M6 3h9l4 4v14H6z" />
+      <path d="M15 3v4h4M9 12h6M9 16h6" />
+    </>
+  ),
   rupee: <path d="M7 4.500h10M7 9h10M7 4.500h3a4.500 4.500 0 0 1 0 9H7l7.500 6.500" />,
   refund: <path d="M4 9.500h11a5 5 0 0 1 0 10h-4M4 9.500l4.500-4.500M4 9.500L8.500 14" />,
   logout: <path d="M14 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8M10 12h11M17 8l4 4-4 4" />,

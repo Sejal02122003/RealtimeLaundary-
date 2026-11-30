@@ -15,6 +15,7 @@ import Finance from './pages/Finance.jsx'
 import Zones from './pages/Zones.jsx'
 import Dispatch from './pages/Dispatch.jsx'
 import Reports from './pages/Reports.jsx'
+import TermsSupport from './pages/TermsSupport.jsx'
 
 const ROUTES = {
   '/dashboard': Dashboard,
@@ -30,6 +31,7 @@ const ROUTES = {
   '/referrals': Referrals,
   '/finance': Finance,
   '/reports': Reports,
+  '/content': TermsSupport,
 }
 
 export default function App() {

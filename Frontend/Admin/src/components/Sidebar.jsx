@@ -17,6 +17,7 @@ const LINKS = [
   ['/referrals', 'Referral network', 'referrals'],
   ['/finance', 'Finance & payouts', 'finance'],
   ['/reports', 'Reports & notifications', 'reports'],
+  ['/content', 'Terms & Support', 'support'],
 ]
 
 const OFFER_SUBLINKS = [
