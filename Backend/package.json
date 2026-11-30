@@ -4,12 +4,12 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "dev": "nodemon index.js",
-    "start": "node index.js",
+    "dev": "node init && nodemon index.js",
+    "start": "node init && node index.js",
     "seed:demo": "node src/scripts/seed.js",
     "admin:create": "node src/scripts/createAdmin.js",
     "driver:approve": "node src/scripts/approveDriver.js",
-    "test": "node --test src/tests/offers.test.js"
+    "test": "node --test --test-concurrency=1 src/tests/offers.test.js src/tests/content.test.js"
   },
   "keywords": [],
   "author": "",

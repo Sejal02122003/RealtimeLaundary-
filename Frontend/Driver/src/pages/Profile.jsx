@@ -133,6 +133,30 @@ function ProfileDetails({ driver }) {
         ))}
       </dl>
 
+      <h2 className="section-title">Help &amp; Policies</h2>
+      <div className="card driver-profile-links">
+        <Link to="/support?tab=support" transition="forward" className="driver-profile-link">
+          <span className="driver-profile-link__icon">
+            <Icon name="phone" size={18} />
+          </span>
+          <span className="driver-profile-link__text">
+            <strong>Driver helpline &amp; support</strong>
+            <small>Dispatch desk, WhatsApp &amp; partner FAQs</small>
+          </span>
+          <Icon name="chevron" size={18} />
+        </Link>
+        <Link to="/support?tab=terms" transition="forward" className="driver-profile-link">
+          <span className="driver-profile-link__icon">
+            <Icon name="file" size={18} />
+          </span>
+          <span className="driver-profile-link__text">
+            <strong>Terms, conditions &amp; privacy</strong>
+            <small>Partner guidelines &amp; location policy</small>
+          </span>
+          <Icon name="chevron" size={18} />
+        </Link>
+      </div>
+
       {/* Clearing the session sends the app back to the login screen. */}
       <button type="button" className="logout" onClick={signOut}>
         Log out

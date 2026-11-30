@@ -16,6 +16,7 @@ import Refer from './pages/Refer.jsx'
 import Wallet from './pages/Wallet.jsx'
 import Account from './pages/Account.jsx'
 import Offers from './pages/Offers.jsx'
+import Support from './pages/Support.jsx'
 
 const PUBLIC_ROUTES = {
   '/': Welcome,
@@ -34,6 +35,7 @@ const PRIVATE_ROUTES = {
   '/refer': Refer,
   '/wallet': Wallet,
   '/account': Account,
+  '/support': Support,
 }
 
 export default function App() {
