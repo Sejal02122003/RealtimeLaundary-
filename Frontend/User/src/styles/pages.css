@@ -143,6 +143,129 @@
   color: var(--blue);
 }
 
+.banners {
+  margin-top: 15px;
+}
+
+.banners__track {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  border-radius: 22px;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+.banners__track::-webkit-scrollbar {
+  display: none;
+}
+
+.promo {
+  display: flex;
+  flex: 0 0 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 112px;
+  padding: 16px 18px;
+  border: 0;
+  border-radius: 22px;
+  color: #fff;
+  text-align: left;
+  scroll-snap-align: start;
+}
+
+.promo--offer {
+  background: var(--hero);
+}
+
+.promo--dry-clean {
+  background: linear-gradient(150deg, #074a39 0%, #0b6b52 60%, #17916f 100%);
+}
+
+.promo--family-pack {
+  background: linear-gradient(150deg, #101012 0%, #25304d 60%, #3b4c7c 100%);
+}
+
+/* The track clips anything outside it, so the focus ring goes inside. */
+.promo:focus-visible {
+  outline-color: #fff;
+  outline-offset: -5px;
+}
+
+.promo__text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.promo__tag {
+  padding: 3px 9px;
+  background: rgb(255 255 255 / 18%);
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.promo strong {
+  margin-top: 7px;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+
+.promo__note {
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 500;
+  opacity: 0.9;
+}
+
+.promo__art {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 70px;
+  height: 70px;
+  background: rgb(255 255 255 / 14%);
+  border-radius: 50%;
+}
+
+.banners__dots {
+  display: flex;
+  justify-content: center;
+  margin-top: 4px;
+}
+
+/* A larger button around each small dot, so it is easy to tap. */
+.banners__dots button {
+  display: grid;
+  place-items: center;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 3px;
+  background: none;
+  border: 0;
+}
+
+.banners__dots button::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  background: var(--border);
+  border-radius: 3px;
+  transition:
+    width 200ms ease,
+    background 200ms ease;
+}
+
+.banners__dots button[aria-current='true']::before {
+  width: 18px;
+  background: var(--blue);
+}
+
 .home__stats {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -3,6 +3,7 @@ import { Link, useRouter } from '../routes/router.jsx'
 import { useDefaultAddress, useStore } from '../context/store.jsx'
 import { STAGES, TEAM } from '../data/data.js'
 import { formatRupees, shareInvite, toISODate } from '../utils/utils.js'
+import Banners from '../components/Banners.jsx'
 import Basket from '../components/Basket.jsx'
 import Icon from '../components/Icon.jsx'
 import WithdrawSheet from '../components/WithdrawSheet.jsx'
@@ -105,6 +106,8 @@ export default function Home() {
             </button>
           ))}
         </div>
+
+        <Banners onSelect={book} />
 
         <div className="home__stats">
           <section className="card home__stat">
