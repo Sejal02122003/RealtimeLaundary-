@@ -7,6 +7,7 @@ import Orders from './pages/Orders.jsx'
 import Customers from './pages/Customers.jsx'
 import Drivers from './pages/Drivers.jsx'
 import Services from './pages/Services.jsx'
+import Offers from './pages/Offers.jsx'
 import Banners from './pages/Banners.jsx'
 import Billing from './pages/Billing.jsx'
 import Referrals from './pages/Referrals.jsx'
@@ -23,6 +24,7 @@ const ROUTES = {
   '/zones': Zones,
   '/live': Dispatch,
   '/services': Services,
+  '/offers': Offers,
   '/banners': Banners,
   '/billing': Billing,
   '/referrals': Referrals,

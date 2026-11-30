@@ -88,6 +88,7 @@ router.put('/', async (req, res) => {
   const settings = await getSettings();
   settings.billing = {
     platformFee: rupees(body.platformFee, 'Platform fee'),
+    pickupFee: rupees(body.pickupFee ?? settings.billing?.pickupFee ?? 0, 'Pickup fee'),
     deliveryFee: rupees(body.deliveryFee, 'Delivery fee'),
     freeDeliveryAbove: parseWholeNumber(body.freeDeliveryAbove, {
       label: 'Free delivery value',

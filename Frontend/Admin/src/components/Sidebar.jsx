@@ -10,6 +10,7 @@ const LINKS = [
   ['/live', 'Live map & dispatch', 'live'],
   ['/zones', 'Service zones', 'zones'],
   ['/services', 'Services & pricing', 'services'],
+  ['/offers', 'Offers & Discounts', 'offers'],
   ['/banners', 'Banners', 'banners'],
   ['/billing', 'Fees, GST & commission', 'billing'],
   ['/referrals', 'Referral network', 'referrals'],
@@ -17,9 +18,20 @@ const LINKS = [
   ['/reports', 'Reports & notifications', 'reports'],
 ]
 
+const OFFER_SUBLINKS = [
+  ['dashboard', 'Overview Dashboard'],
+  ['all', 'All Offers'],
+  ['create', 'Create New Offer'],
+  ['service-specific', 'Service-Specific Offers'],
+  ['redemptions', 'Redemption History'],
+  ['analytics', 'Reports & Analytics'],
+  ['settings', 'Offer Settings'],
+]
+
 export default function Sidebar() {
-  const { pathname } = useRouter()
+  const { pathname, query } = useRouter()
   const { signOut } = useSession()
+  const activeOfferTab = query.get('tab') || 'dashboard'
 
   return (
     <aside className="sidebar">
@@ -33,12 +45,31 @@ export default function Sidebar() {
         </div>
       </div>
       <nav aria-label="Main">
-        {LINKS.map(([path, label, icon]) => (
-          <Link key={path} to={path} aria-current={pathname === path ? 'page' : undefined}>
-            <Icon name={icon} />
-            {label}
-          </Link>
-        ))}
+        {LINKS.map(([path, label, icon]) => {
+          const isOffers = path === '/offers'
+          const active = isOffers ? pathname.startsWith('/offers') : pathname === path
+          return (
+            <div key={path} className="sidebar__group">
+              <Link to={path} aria-current={active ? 'page' : undefined}>
+                <Icon name={icon} />
+                {label}
+              </Link>
+              {isOffers && (
+                <div className="sidebar__subnav" aria-label="Offers & Discounts">
+                  {OFFER_SUBLINKS.map(([tabId, subLabel]) => (
+                    <Link
+                      key={tabId}
+                      to={`/offers?tab=${tabId}`}
+                      aria-current={active && activeOfferTab === tabId ? 'page' : undefined}
+                    >
+                      {subLabel}
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </div>
+          )
+        })}
       </nav>
       <button type="button" className="sidebar__logout" onClick={signOut}>
         <Icon name="logout" />

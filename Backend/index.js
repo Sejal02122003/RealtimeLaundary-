@@ -10,7 +10,11 @@ const { notFound, errorHandler } = require('./src/middleware/errors');
 const driverRoutes = require('./src/routes/driver');
 const adminRoutes = require('./src/routes/admin');
 const { Job } = require('./src/models/Job');
+const { Offer } = require('./src/models/Offer');
+const { OfferRedemption } = require('./src/models/OfferRedemption');
 const { startDispatcher } = require('./src/services/dispatch');
+const { expireStaleReservations } = require('./src/services/offerService');
+const { customerOfferRouter } = require('./src/routes/offerRoutes');
 
 const app = express();
 const PORT = Number(process.env.PORT) || 5000;
@@ -28,6 +32,7 @@ app.get('/api/health', (_req, res) => {
 app.use('/api/driver', driverRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/customer', require('./src/routes/customer'));
+app.use('/api/offers', customerOfferRouter);
 app.use('/api/banners', require('./src/routes/banners'));
 app.use(notFound);
 app.use(errorHandler);
@@ -35,9 +40,13 @@ app.use(errorHandler);
 async function startServer() {
   try {
     await connectDB();
-    // Replaces job indexes left by earlier versions.
-    await Job.syncIndexes();
+    // Replaces job and offer indexes left by earlier versions.
+    await Promise.all([Job.syncIndexes(), Offer.syncIndexes(), OfferRedemption.syncIndexes()]);
     startDispatcher();
+    const timer = setInterval(() => {
+      expireStaleReservations().catch((err) => console.error('Offer sweep error:', err.message));
+    }, 60_000);
+    timer.unref();
   } catch (err) {
     // Log the error without crashing so local API routes can still be tested if DB is unreachable.
     console.error('MongoDB connection failed:', err.message);

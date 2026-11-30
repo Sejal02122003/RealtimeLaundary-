@@ -24,6 +24,7 @@ export default function Account() {
   const close = () => setSheet(null)
 
   const menu = [
+    { label: 'Offers & coupons', onClick: () => navigate('/offers') },
     { label: 'Order history', onClick: () => navigate('/orders?tab=past') },
     { label: 'My sponsor & team', onClick: () => navigate('/refer') },
     { label: 'Help & policies', onClick: () => setSheet('help') },

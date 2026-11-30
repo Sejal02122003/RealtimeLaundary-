@@ -53,16 +53,27 @@ function invoiceView(order) {
 /** The money part of an order, as every app shows it. */
 function billView(order) {
   const gst = order.gst?.toObject?.() ?? order.gst ?? { enabled: false };
+  const discount = order.discount ?? 0;
+  const walletDeduction = order.walletDeduction ?? order.payment?.walletPaid ?? 0;
   return {
     subtotal: order.subtotal,
-    discount: order.discount,
+    eligibleAmount: order.eligibleAmount || order.subtotal,
+    discount,
+    discountedServiceAmount: order.discountedServiceAmount ?? Math.max(0, order.subtotal - discount),
     offerCode: order.offerCode ?? '',
+    offerName: order.offerSnapshot?.name ?? order.offerCode ?? '',
+    offerSnapshot: order.offerSnapshot ?? null,
     platformFee: order.platformFee ?? 0,
+    pickupFee: order.pickupFee ?? 0,
+    pickupDiscount: order.pickupDiscount ?? 0,
     deliveryFee: order.deliveryFee ?? 0,
+    deliveryDiscount: order.deliveryDiscount ?? 0,
     tax: order.tax,
     gst: { ...gst, seller: undefined },
     roundOff: order.roundOff ?? 0,
     total: order.total,
+    walletDeduction,
+    finalPayable: order.finalPayable ?? Math.max(0, order.total - walletDeduction),
   };
 }
 

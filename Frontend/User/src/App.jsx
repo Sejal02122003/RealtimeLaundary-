@@ -15,6 +15,7 @@ import Invoice from './pages/Invoice.jsx'
 import Refer from './pages/Refer.jsx'
 import Wallet from './pages/Wallet.jsx'
 import Account from './pages/Account.jsx'
+import Offers from './pages/Offers.jsx'
 
 const PUBLIC_ROUTES = {
   '/': Welcome,
@@ -28,6 +29,7 @@ const PRIVATE_ROUTES = {
   '/items': Items,
   '/schedule': Schedule,
   '/review': Review,
+  '/offers': Offers,
   '/orders': Orders,
   '/refer': Refer,
   '/wallet': Wallet,

@@ -13,6 +13,7 @@ const REPORTS = [
   ['payments', 'Payments', 'Online, COD and refunds'],
   ['mlm', 'MLM activity', 'Referrals, levels and commissions'],
   ['payouts', 'Payouts', 'Withdrawals approved and paid'],
+  ['offers', 'Offers & discounts', 'Coupon reservations, redemptions and discounts'],
 ]
 
 export default function Reports() {

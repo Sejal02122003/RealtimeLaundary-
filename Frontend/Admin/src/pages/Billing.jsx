@@ -72,6 +72,10 @@ function BillingForm({ billing, roadDistance, busy, onSave }) {
             <input {...amount} {...bind('platformFee')} />
           </label>
           <label className="field">
+            Pickup fee (₹ per order)
+            <input {...amount} value={values.pickupFee ?? 0} onChange={bind('pickupFee').onChange} />
+          </label>
+          <label className="field">
             Delivery fee (₹ per order)
             <input {...amount} {...bind('deliveryFee')} />
           </label>

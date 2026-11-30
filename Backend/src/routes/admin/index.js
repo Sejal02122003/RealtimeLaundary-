@@ -1,5 +1,6 @@
 const express = require('express');
 const { requireAdmin } = require('../../middleware/adminAuth');
+const { adminOfferRouter } = require('../offerRoutes');
 
 const router = express.Router();
 
@@ -11,6 +12,7 @@ router.use('/orders', require('./orders'));
 router.use('/customers', require('./customers'));
 router.use('/drivers', require('./drivers'));
 router.use('/catalog', require('./catalog'));
+router.use('/offers', adminOfferRouter);
 router.use('/banners', require('./banners'));
 router.use('/billing', require('./billing'));
 router.use('/zones', require('./zones'));

@@ -17,4 +17,10 @@ const documentUpload = multer({
   { name: 'back', maxCount: 1 },
 ]);
 
-module.exports = { upload, documentUpload };
+// Offer forms send JSON-encoded arrays alongside an optional banner image.
+const offerUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_FILE_BYTES, files: 1, fields: 50, fieldSize: 256 * 1024 },
+});
+
+module.exports = { upload, documentUpload, offerUpload };

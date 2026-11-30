@@ -17,6 +17,7 @@ const customerSchema = new mongoose.Schema({
   status: { type: String, enum: ['active', 'blocked'], default: 'active' },
   walletBalance: { type: Number, default: 0 },
   joinedAt: { type: Date, required: true, index: true },
+  checkoutLockAt: { type: Date, default: null },
   demo: Boolean,
 });
 

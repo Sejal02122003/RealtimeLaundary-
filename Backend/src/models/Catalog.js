@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { Offer } = require('./Offer');
 
 const SERVICE_CATEGORIES = {
   'wash-iron': 'Wash & iron',
@@ -21,19 +22,9 @@ const serviceSchema = new mongoose.Schema({
 });
 serviceSchema.index({ category: 1, name: 1 }, { unique: true });
 
-const offerSchema = new mongoose.Schema({
-  code: { type: String, required: true, unique: true },
-  type: { type: String, enum: ['flat', 'percent'], required: true },
-  value: { type: Number, required: true },
-  minimum: { type: Number, default: 0 },
-  firstOrderOnly: { type: Boolean, default: false },
-  active: { type: Boolean, default: true },
-  demo: Boolean,
-});
-
 module.exports = {
   Service: mongoose.model('Service', serviceSchema),
-  Offer: mongoose.model('Offer', offerSchema),
+  Offer,
   SERVICE_CATEGORIES,
   PRICING_MODELS,
 };

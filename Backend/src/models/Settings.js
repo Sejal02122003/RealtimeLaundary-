@@ -37,6 +37,7 @@ const settingsSchema = new mongoose.Schema({
   // Fees, GST and driver pay. Nothing extra is charged until an admin sets it.
   billing: {
     platformFee: { type: Number, default: 0 },
+    pickupFee: { type: Number, default: 0 },
     deliveryFee: { type: Number, default: 0 },
     freeDeliveryAbove: { type: Number, default: 0 }, // 0 means never free
     gst: {
@@ -79,6 +80,21 @@ const settingsSchema = new mongoose.Schema({
     driverAssignment: { type: Boolean, default: true },
     referralJoined: { type: Boolean, default: true },
     commissionCredited: { type: Boolean, default: true },
+  },
+  offerSettings: {
+    autoApplyEnabled: { type: Boolean, default: true },
+    allowStacking: { type: Boolean, default: false },
+    maxStackedOffers: { type: Number, default: 2, min: 1, max: 5 },
+    reversalPolicyOnCancel: {
+      type: String,
+      enum: ['before_pickup_only', 'always_restore', 'never_restore'],
+      default: 'before_pickup_only',
+    },
+    restoreOnRefund: { type: Boolean, default: false },
+    reservationTtlMinutes: { type: Number, default: 15, min: 1, max: 120 },
+    walletCombinableWithOffers: { type: Boolean, default: true },
+    maxWalletUsagePercent: { type: Number, default: 100, min: 0, max: 100 },
+    showIneligibleOffers: { type: Boolean, default: true },
   },
 });
 

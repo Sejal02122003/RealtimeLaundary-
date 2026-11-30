@@ -4,6 +4,7 @@ const { Job } = require('../../models/Job');
 const { Driver } = require('../../models/Driver');
 const { Customer } = require('../../models/Customer');
 const { Commission, Refund, Withdrawal } = require('../../models/Finance');
+const { OfferRedemption } = require('../../models/OfferRedemption');
 const { driverStats } = require('../../services/driverStats');
 const { dateRange } = require('../../utils/query');
 const { TIME_ZONE, dayKey } = require('../../utils/time');
@@ -245,6 +246,32 @@ const REPORTS = {
         w.payTo.method,
         w.payTo.account,
         w.status,
+      ]),
+    ];
+  },
+
+  async offers(range) {
+    const rows = await OfferRedemption.find({ createdAt: range })
+      .sort({ createdAt: 1 })
+      .populate('customer', 'name phone');
+    return [
+      [
+        'Date', 'Order', 'Customer', 'Offer', 'Code', 'Type',
+        'Subtotal', 'Eligible amount', 'Discount', 'Final payable', 'Payment', 'Status',
+      ],
+      ...rows.map((r) => [
+        day(r.createdAt),
+        r.orderCode || 'Pending',
+        r.customer?.name,
+        r.offerName,
+        r.offerCode || 'AUTO',
+        r.offerType,
+        r.originalSubtotal,
+        r.eligibleAmount,
+        r.discountAmount,
+        r.finalPayable,
+        r.paymentMethod,
+        r.status,
       ]),
     ];
   },

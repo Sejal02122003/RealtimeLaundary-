@@ -35,15 +35,21 @@ async function catalog() {
       minOrder: settings.orderRules.minOrder,
       codEnabled: settings.orderRules.codEnabled,
     },
-    offers: offers.map((o) => ({
-      id: o.id,
-      code: o.code,
-      type: o.type,
-      value: o.value,
-      minimum: o.minimum,
-      firstOrderOnly: o.firstOrderOnly,
-      active: o.active,
-    })),
+    offers: offers
+      .filter((o) => o.status !== 'archived')
+      .map((o) => ({
+        id: o.id,
+        name: o.name || o.code,
+        code: o.code || '',
+        type: o.type || (o.discountType === 'flat' ? 'flat' : 'percent'),
+        offerType: o.offerType,
+        value: o.value,
+        minimum: o.minBookingAmount ?? o.minimum ?? 0,
+        maxDiscount: o.maxDiscount ?? null,
+        firstOrderOnly: Boolean(o.usageLimits?.firstOrderOnly || o.firstOrderOnly),
+        active: o.active,
+        status: o.effectiveStatus(),
+      })),
   };
 }
 
@@ -109,9 +115,23 @@ router.post('/offers', async (req, res) => {
     max: type === 'flat' ? 100000 : 100,
   });
   const minimum = parseWholeNumber(req.body?.minimum || 0, { label: 'Minimum order', min: 0, max: 100000 });
+  const firstOrderOnly = boolean(req.body?.firstOrderOnly);
 
   try {
-    await Offer.create({ code, type, value, minimum, firstOrderOnly: boolean(req.body?.firstOrderOnly) });
+    await Offer.create({
+      name: code,
+      code,
+      type,
+      offerType: firstOrderOnly ? 'first_booking' : type === 'flat' ? 'flat' : 'percentage',
+      discountType: type,
+      value,
+      minimum,
+      minBookingAmount: minimum,
+      firstOrderOnly,
+      usageLimits: { firstOrderOnly },
+      status: 'active',
+      active: true,
+    });
   } catch (err) {
     if (err.code === 11000) throw new HttpError(409, 'This offer code already exists');
     throw err;
@@ -120,8 +140,10 @@ router.post('/offers', async (req, res) => {
 });
 
 router.patch('/offers/:id', async (req, res) => {
+  const active = boolean(req.body?.active);
   const offer = await Offer.findByIdAndUpdate(requireId(req.params.id, 'Offer'), {
-    active: boolean(req.body?.active),
+    active,
+    status: active ? 'active' : 'inactive',
   });
   if (!offer) throw new HttpError(404, 'Offer not found');
   await respond(res);

@@ -9,7 +9,7 @@
     "seed:demo": "node src/scripts/seed.js",
     "admin:create": "node src/scripts/createAdmin.js",
     "driver:approve": "node src/scripts/approveDriver.js",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "node --test src/tests/offers.test.js"
   },
   "keywords": [],
   "author": "",

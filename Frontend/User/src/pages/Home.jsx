@@ -23,6 +23,7 @@ export default function Home() {
   const orders = useResource('/orders', { interval: 15_000 })
   const wallet = useResource('/wallet')
   const referrals = useResource('/referrals')
+  const offersRes = useResource('/offers/available')
   const address = useDefaultAddress()
   const showToast = useToast()
   const [withdrawing, setWithdrawing] = useState(false)
@@ -30,6 +31,7 @@ export default function Home() {
   const order = orders.data?.orders.find((o) => o.status === 'active')
   const money = wallet.data?.wallet
   const team = referrals.data
+  const activeOffers = offersRes.data?.applicable ?? []
 
   const book = (category) => navigate('/items', { onUpdate: () => actions.setBooking({ category }) })
 
@@ -108,6 +110,21 @@ export default function Home() {
         </div>
 
         <Banners onSelect={book} />
+
+        <Link to="/offers" className="offers-entry">
+          <span className="offers-entry__icon">
+            <Icon name="tag" size={20} />
+          </span>
+          <div>
+            <strong>Offers &amp; Coupons</strong>
+            <p>
+              {activeOffers.length > 0
+                ? `${activeOffers.length} active offer${activeOffers.length === 1 ? '' : 's'} available${activeOffers[0]?.code ? ` · Try ${activeOffers[0].code}` : ''}`
+                : 'View promo codes & laundry deals'}
+            </p>
+          </div>
+          <span className="offers-entry__cta">View ›</span>
+        </Link>
 
         <div className="home__stats">
           <section className="card home__stat">

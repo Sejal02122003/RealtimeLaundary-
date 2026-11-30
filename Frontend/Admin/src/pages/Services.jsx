@@ -109,7 +109,12 @@ export default function Services() {
             onSave={(rules) => change('/rules', rules, 'Order rules saved')}
           />
           <section className="card block offers">
-            <h2>Offers</h2>
+            <div className="card__head">
+              <h2>Offers</h2>
+              <Link to="/offers" className="link">
+                Manage all ›
+              </Link>
+            </div>
             <ul>
               {data.offers.map((offer) => (
                 <li key={offer.id}>
@@ -122,18 +127,18 @@ export default function Services() {
                       change(
                         `/offers/${offer.id}`,
                         { active: !offer.active },
-                        `${offer.code} ${offer.active ? 'paused' : 'activated'}`,
+                        `${offer.code || offer.name} ${offer.active ? 'paused' : 'activated'}`,
                       )
                     }
                   >
-                    <strong>{offer.code}</strong> · {describe(offer)} ·{' '}
+                    <strong>{offer.code || offer.name}</strong> · {describe(offer)} ·{' '}
                     {offer.active ? 'Active' : 'Paused'}
                   </button>
                 </li>
               ))}
             </ul>
             <button type="button" className="button button--outline button--block" onClick={() => setDialog('offer')}>
-              + New offer
+              + New quick offer
             </button>
           </section>
         </div>

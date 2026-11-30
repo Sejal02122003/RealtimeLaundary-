@@ -69,10 +69,42 @@ router.get('/zones/check', async (req, res) => {
 
 router.post('/quote', async (req, res) => {
   const address = findAddress(req.customer, req.body?.addressId);
-  const { items, bill, rules, slots, zone, outside } = await quote(req.customer, req.body?.items, address);
+  const { items, bill, resolvedOffer, couponError, rules, slots, zone, outside } = await quote(
+    req.customer,
+    req.body?.items,
+    address,
+    {
+      couponCode: text(req.body?.couponCode),
+      removeOffer: req.body?.removeOffer === true,
+      useWallet: Boolean(req.body?.useWallet),
+      paymentMethod: text(req.body?.payment) || 'cod',
+      strictCoupon: req.body?.strictCoupon === true,
+    },
+  );
   res.json({
-    items: items.map(({ serviceId, name, qty, amount }) => ({ id: serviceId, name, qty, amount })),
+    items: items.map(({ serviceId, name, category, unit, qty, price, amount, isOfferEligible }) => ({
+      id: serviceId,
+      name,
+      category,
+      unit,
+      qty,
+      price,
+      amount,
+      isOfferEligible,
+    })),
     bill: { ...bill, gst: { ...bill.gst, seller: undefined } },
+    offer: resolvedOffer
+      ? {
+          id: String(resolvedOffer.offerId),
+          code: bill.offerCode,
+          name: bill.offerName,
+          offerType: bill.offerType,
+          discount: bill.discount,
+          eligibleAmount: bill.eligibleAmount,
+          autoApplied: bill.autoApplied,
+        }
+      : null,
+    couponError: couponError || '',
     area: { zone: zone?.name ?? null, outside, minOrder: rules.minOrder, slots: openSlots(slots) },
   });
 });
@@ -92,7 +124,15 @@ function view(order, slots) {
     times,
     service: order.service,
     pieces: order.pieces,
-    items: order.items.map(({ serviceId, name, qty, amount }) => ({ id: serviceId, name, qty, amount })),
+    items: order.items.map(({ serviceId, name, category, unit, qty, amount, isOfferEligible }) => ({
+      id: serviceId,
+      name,
+      category,
+      unit,
+      qty,
+      amount,
+      isOfferEligible,
+    })),
     bill: billView(order),
     payment: order.payment.method,
     paid: order.payment.paid,

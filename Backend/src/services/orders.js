@@ -2,6 +2,7 @@
  * Keeps orders and driver jobs in step. An admin changes an order and the driver
  * sees a job; a driver acts on a job and the order moves on.
  */
+const mongoose = require('mongoose');
 const { Order, STAGE } = require('../models/Order');
 const { Job } = require('../models/Job');
 const { Refund } = require('../models/Finance');
@@ -10,6 +11,7 @@ const { moveMoney } = require('./wallet');
 const { createCommissions } = require('./commissions');
 const { issueInvoice } = require('./invoices');
 const { driverPay } = require('./billing');
+const { handleOrderCancellationOffer } = require('./offerService');
 const { tripDistance, hasPoint } = require('./distance');
 const { rulesFor } = require('./zones');
 const { Zone } = require('../models/Zone');
@@ -125,7 +127,10 @@ async function assignDriver(order, driver, { distanceKm, auto = false } = {}) {
       otp: isPickup ? order.pickupOtp : order.deliveryOtp,
       payment: isPickup
         ? undefined
-        : { method: order.payment.method, amount: order.payment.method === 'cod' ? order.total : 0 },
+        : {
+            method: order.payment.method,
+            amount: order.payment.method === 'cod' ? (order.finalPayable ?? order.total) : 0,
+          },
       earning: net,
       pay,
     });
@@ -172,36 +177,67 @@ async function setStage(order, stage) {
   if (stage === STAGE.DELIVERED) await afterDelivery(order);
 }
 
-/** Returns money to the customer's wallet and records the refund. */
-async function refundOrder(order, amount, reason) {
-  if (!order.payment.paid) {
+/** How much money has actually been collected on an order (handles partial wallet + COD). */
+function collectedAmount(order) {
+  if (order.payment?.paid) return order.total;
+  return order.payment?.walletPaid ?? order.walletDeduction ?? 0;
+}
+
+/** Returns money to the customer's wallet and records the refund. Never restores redeemed coupons. */
+async function refundOrder(order, amount, reason, { session } = {}) {
+  const maxPaid = collectedAmount(order);
+  if (maxPaid <= 0) {
     throw new HttpError(409, 'No payment was received for this order');
   }
-  // Reserving the amount first stops two refunds from exceeding the total.
+  // Reserving the amount first stops two refunds from exceeding what was paid.
   const updated = await Order.findOneAndUpdate(
-    { _id: order._id, refunded: { $lte: order.total - amount } },
+    { _id: order._id, refunded: { $lte: maxPaid - amount } },
     { $inc: { refunded: amount }, refundRequest: null },
-    { returnDocument: 'after' },
+    { returnDocument: 'after', session },
   );
   if (!updated) throw new HttpError(409, 'The refund is more than what is left on this order');
 
-  await Refund.create({ orderCode: order.code, customer: order.customer, amount, reason, at: new Date() });
-  await moveMoney(order.customer, { type: 'refund', title: 'Order refund', detail: `#${order.code}`, amount });
+  const refund = new Refund({
+    orderCode: order.code,
+    customer: order.customer,
+    amount,
+    reason,
+    at: new Date(),
+  });
+  await refund.save({ session });
+  await moveMoney(
+    order.customer,
+    { type: 'refund', title: 'Order refund', detail: `#${order.code}`, amount },
+    { session },
+  );
   return updated;
 }
 
 async function cancelOrder(order) {
   assertOpen(order);
-  const cancelled = await Order.findOneAndUpdate(
-    { _id: order._id, cancelled: false, stage: { $lt: STAGE.DELIVERED } },
-    { cancelled: true },
-    { returnDocument: 'after' },
-  );
-  if (!cancelled) throw new HttpError(409, 'This order can no longer be cancelled');
+  const settings = await getSettings();
+  const session = await mongoose.startSession();
+  let cancelled;
+
+  try {
+    await session.withTransaction(async () => {
+      cancelled = await Order.findOneAndUpdate(
+        { _id: order._id, cancelled: false, stage: { $lt: STAGE.DELIVERED } },
+        { cancelled: true },
+        { returnDocument: 'after', session },
+      );
+      if (!cancelled) throw new HttpError(409, 'This order can no longer be cancelled');
+
+      await handleOrderCancellationOffer({ order: cancelled, settings, session });
+
+      const due = Math.max(collectedAmount(cancelled) - cancelled.refunded, 0);
+      if (due > 0) await refundOrder(cancelled, due, 'Order cancelled', { session });
+    });
+  } finally {
+    await session.endSession();
+  }
 
   await cancelJobs(order.code);
-  const due = cancelled.total - cancelled.refunded;
-  if (cancelled.payment.paid && due > 0) await refundOrder(cancelled, due, 'Order cancelled');
 }
 
 /** Applies what a driver just did with a job to its order. */

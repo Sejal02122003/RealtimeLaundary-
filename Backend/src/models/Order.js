@@ -30,6 +30,29 @@ const itemSchema = new mongoose.Schema(
     qty: Number,
     price: Number,
     amount: Number,
+    isOfferEligible: { type: Boolean, default: false },
+    eligibleDiscount: { type: Number, default: 0 },
+  },
+  { _id: false },
+);
+
+const offerSnapshotSchema = new mongoose.Schema(
+  {
+    offerId: { type: mongoose.Schema.Types.ObjectId, ref: 'Offer', default: null },
+    name: String,
+    code: String,
+    offerType: String,
+    discountType: String,
+    value: Number,
+    maxDiscount: Number,
+    eligibleAmount: Number,
+    discountAmount: Number,
+    deliveryDiscount: { type: Number, default: 0 },
+    pickupDiscount: { type: Number, default: 0 },
+    autoApplied: { type: Boolean, default: false },
+    eligibleItemIds: [{ type: mongoose.Schema.Types.ObjectId }],
+    redemptionId: { type: mongoose.Schema.Types.ObjectId, ref: 'OfferRedemption', default: null },
+    appliedAt: Date,
   },
   { _id: false },
 );
@@ -78,14 +101,22 @@ const orderSchema = new mongoose.Schema({
   pieces: { type: Number, required: true },
   items: [itemSchema],
   subtotal: { type: Number, required: true },
+  eligibleAmount: { type: Number, default: 0 },
   discount: { type: Number, default: 0 },
+  discountedServiceAmount: { type: Number },
   offerCode: String,
+  offerSnapshot: { type: offerSnapshotSchema, default: null },
   platformFee: { type: Number, default: 0 },
+  pickupFee: { type: Number, default: 0 },
+  pickupDiscount: { type: Number, default: 0 },
   deliveryFee: { type: Number, default: 0 },
+  deliveryDiscount: { type: Number, default: 0 },
   tax: { type: Number, default: 0 }, // all GST on the order
   gst: gstSchema,
   roundOff: { type: Number, default: 0 },
   total: { type: Number, required: true },
+  walletDeduction: { type: Number, default: 0 },
+  finalPayable: { type: Number },
   invoice: {
     type: new mongoose.Schema({ number: String, issuedAt: Date }, { _id: false }),
     default: null,
@@ -93,6 +124,10 @@ const orderSchema = new mongoose.Schema({
   payment: {
     method: { type: String, enum: ['online', 'cod', 'wallet'], required: true },
     paid: { type: Boolean, default: false },
+    walletPaid: { type: Number, default: 0 },
+    gatewayPaid: { type: Number, default: 0 },
+    gatewayOrderId: { type: String, default: '' },
+    gatewayPaymentId: { type: String, default: '' },
   },
   instructions: { type: String, default: '' },
   pickupSlot: { type: String, default: '14-16' }, // slot id from the settings

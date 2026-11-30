@@ -1,6 +1,6 @@
 /**
- * Every money calculation: the customer's bill, GST and the driver's pay. All
- * rates come from the admin's billing settings. Nothing here touches the database.
+ * Every money calculation: the customer's bill, GST, wallet split and the driver's pay.
+ * All rates come from the admin's billing settings. Nothing here touches the database.
  *
  * Prices do not include GST. Services are supplied where the business is, so GST
  * is split equally into CGST and SGST.
@@ -8,14 +8,16 @@
 
 const round2 = (value) => Math.round((value + Number.EPSILON) * 100) / 100;
 
-/** What an offer takes off an item total, in whole rupees. */
+/** What a simple legacy offer takes off an item total, in whole rupees. */
 function offerDiscount(offer, subtotal) {
-  if (subtotal < offer.minimum) return 0;
-  const off = offer.type === 'percent' ? Math.floor((subtotal * offer.value) / 100) : offer.value;
+  if (subtotal < (offer.minimum ?? 0)) return 0;
+  const isPercent = offer.type === 'percent' || offer.discountType === 'percent';
+  let off = isPercent ? Math.floor((subtotal * offer.value) / 100) : offer.value;
+  if (offer.maxDiscount > 0) off = Math.min(off, offer.maxDiscount);
   return Math.min(off, subtotal);
 }
 
-/** The offer that saves this customer the most, applied automatically. */
+/** Legacy helper kept for compatibility; only considers simple active offers. */
 function bestOffer(offers, subtotal, isFirstOrder) {
   return offers
     .filter((offer) => offer.active && (!offer.firstOrderOnly || isFirstOrder))
@@ -27,32 +29,81 @@ function bestOffer(offers, subtotal, isFirstOrder) {
 /** Half of the rate each for the centre and the state. */
 const halfTax = (taxable, rate) => round2((taxable * rate) / 200);
 
-/** The customer's bill for items worth `subtotal` rupees. */
-function computeBill({ subtotal, billing, offer }) {
-  const discount = offer?.discount ?? 0;
-  const serviceValue = subtotal - discount;
-  const { platformFee, freeDeliveryAbove } = billing;
+/**
+ * The customer's complete bill for items worth `subtotal` rupees.
+ * Supports service-specific eligible amounts, pickup/delivery charges,
+ * GST calculation, wallet deduction, and final payable amount.
+ */
+function computeBill({
+  subtotal,
+  billing,
+  offer = null,
+  walletBalance = 0,
+  useWallet = false,
+  paymentMethod = 'cod',
+  offerSettings = {},
+}) {
+  const discount = Math.min(offer?.discount ?? 0, subtotal);
+  const eligibleAmount = offer ? (offer.eligibleAmount ?? subtotal) : subtotal;
+  const discountedServiceAmount = round2(subtotal - discount);
+
+  const { platformFee = 0, freeDeliveryAbove = 0 } = billing;
   const freeDelivery = freeDeliveryAbove > 0 && subtotal >= freeDeliveryAbove;
-  const deliveryFee = freeDelivery ? 0 : billing.deliveryFee;
-  const feeValue = platformFee + deliveryFee;
+  const baseDeliveryFee = freeDelivery ? 0 : (billing.deliveryFee ?? 0);
+  const basePickupFee = billing.pickupFee ?? 0;
+
+  const deliveryDiscount = Math.min(offer?.deliveryDiscount ?? 0, baseDeliveryFee);
+  const pickupDiscount = Math.min(offer?.pickupDiscount ?? 0, basePickupFee);
+  const deliveryFee = round2(baseDeliveryFee - deliveryDiscount);
+  const pickupFee = round2(basePickupFee - pickupDiscount);
+  const feeValue = round2(platformFee + deliveryFee + pickupFee);
 
   const { gst } = billing;
   const serviceRate = gst.enabled ? gst.serviceRate : 0;
   const feeRate = gst.enabled ? gst.feeRate : 0;
-  const serviceHalf = halfTax(serviceValue, serviceRate);
+  const serviceHalf = halfTax(discountedServiceAmount, serviceRate);
   const feeHalf = halfTax(feeValue, feeRate);
   const tax = round2(2 * (serviceHalf + feeHalf));
 
   // Customers pay whole rupees; the invoice shows the rounding.
-  const exact = round2(serviceValue + feeValue + tax);
+  const exact = round2(discountedServiceAmount + feeValue + tax);
   const total = Math.round(exact);
+  const roundOff = round2(total - exact);
+
+  // Wallet deduction calculation respecting admin wallet settings
+  let walletDeduction = 0;
+  const combinable = offerSettings.walletCombinableWithOffers !== false || discount === 0;
+  const maxPct = offerSettings.maxWalletUsagePercent ?? 100;
+  const maxByPolicy = Math.floor((total * maxPct) / 100);
+
+  if (paymentMethod === 'wallet') {
+    if (combinable && maxByPolicy >= total && walletBalance >= total) {
+      walletDeduction = total;
+    } else {
+      walletDeduction = Math.min(Math.max(0, walletBalance), maxByPolicy, total);
+    }
+  } else if (useWallet && combinable && walletBalance > 0) {
+    walletDeduction = Math.min(Math.floor(walletBalance), maxByPolicy, total);
+  }
+
+  const finalPayable = Math.max(0, total - walletDeduction);
 
   return {
     subtotal,
+    eligibleAmount,
     discount,
+    discountedServiceAmount,
     offerCode: offer?.code ?? '',
+    offerName: offer?.name ?? offer?.code ?? '',
+    offerId: offer?.offerId ?? null,
+    offerType: offer?.offerType ?? '',
+    autoApplied: Boolean(offer?.autoApplied),
+    appliedOffers: offer?.appliedOffers ?? (offer?.offerId ? [offer] : []),
     platformFee,
+    pickupFee,
+    pickupDiscount,
     deliveryFee,
+    deliveryDiscount,
     freeDeliveryAbove,
     tax,
     gst: {
@@ -60,7 +111,7 @@ function computeBill({ subtotal, billing, offer }) {
       serviceRate,
       feeRate,
       sac: gst.sac,
-      serviceTaxable: serviceValue,
+      serviceTaxable: discountedServiceAmount,
       feeTaxable: feeValue,
       serviceCgst: serviceHalf,
       serviceSgst: serviceHalf,
@@ -71,8 +122,10 @@ function computeBill({ subtotal, billing, offer }) {
         ? { legalName: gst.legalName, gstin: gst.gstin, address: gst.address, state: gst.state }
         : undefined,
     },
-    roundOff: round2(total - exact),
+    roundOff,
     total,
+    walletDeduction,
+    finalPayable,
   };
 }
 

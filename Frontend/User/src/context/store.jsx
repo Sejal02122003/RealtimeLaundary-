@@ -16,6 +16,9 @@ const EMPTY_BOOKING = {
   slot: null,
   instructions: '',
   payment: 'cod',
+  couponCode: '',
+  removeOffer: false,
+  useWallet: false,
 }
 
 // Storage can be blocked; the app then works until the page is closed.

@@ -188,7 +188,8 @@ function Order({ order, reload, onBack }) {
           <div className="form">
             <p className="form__hint">
               Cancel order #{order.code}?
-              {order.paid && ` ${formatRupees(order.bill.total)} will go to your wallet.`}
+              {(order.paid || order.bill.walletDeduction > 0) &&
+                ` ${formatRupees(order.paid ? order.bill.total : order.bill.walletDeduction)} will go to your wallet.`}
             </p>
             <button
               type="button"
