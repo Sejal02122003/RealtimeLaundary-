@@ -5,6 +5,7 @@ const incentiveSchema = new mongoose.Schema({
   title: { type: String, required: true },
   amount: { type: Number, required: true },
   awardedAt: { type: Date, required: true },
+  payoutId: { type: mongoose.Schema.Types.ObjectId, ref: 'DriverPayout', default: null },
 });
 
 module.exports = { Incentive: mongoose.model('DriverIncentive', incentiveSchema) };

@@ -2,10 +2,13 @@ const express = require('express');
 const { Order } = require('../../models/Order');
 const { Driver } = require('../../models/Driver');
 const { Withdrawal, Commission, Refund } = require('../../models/Finance');
+const { DriverPayout } = require('../../models/DriverPayout');
 const { driverStats } = require('../../services/driverStats');
 const { moveMoney } = require('../../services/wallet');
-const { periodStarts, requireId } = require('../../utils/query');
-const { HttpError } = require('../../utils/http');
+const { unpaidByDriver, payDriver } = require('../../services/driverEarnings');
+const { financeSummary } = require('../../services/financeSummary');
+const { periodStarts, dateRange, requireId } = require('../../utils/query');
+const { HttpError, text } = require('../../utils/http');
 
 const LIST_LIMIT = 100;
 
@@ -28,6 +31,61 @@ const withdrawalRow = (w) => ({
   status: w.status,
   requestedAt: w.requestedAt,
   decidedAt: w.decidedAt ?? null,
+});
+
+/** Sales, fees, GST and payouts between two days. */
+router.get('/summary', async (req, res) => {
+  const { from, to, range } = dateRange(req.query);
+  res.json({ from, to, ...(await financeSummary(range)) });
+});
+
+router.get('/driver-earnings', async (_req, res) => {
+  const [drivers, owed, payouts, statsFor] = await Promise.all([
+    Driver.find().sort({ name: 1 }),
+    unpaidByDriver(),
+    DriverPayout.find().sort({ at: -1 }).limit(LIST_LIMIT).populate('driver', 'name'),
+    driverStats(),
+  ]);
+
+  res.json({
+    owed: drivers
+      .filter((driver) => owed.get(driver.id)?.amount > 0)
+      .map((driver) => ({
+        id: driver.id,
+        name: driver.name,
+        ...owed.get(driver.id),
+        _id: undefined,
+        cashHeld: statsFor(driver._id).cashHeld,
+      }))
+      .sort((a, b) => b.amount - a.amount),
+    payouts: payouts.map((p) => ({
+      id: p.id,
+      driverName: p.driver?.name ?? 'Removed driver',
+      jobs: p.jobs,
+      gross: p.gross,
+      commission: p.commission,
+      commissionGst: p.commissionGst,
+      incentives: p.incentives,
+      amount: p.amount,
+      reference: p.reference,
+      paidBy: p.paidBy,
+      at: p.at,
+    })),
+  });
+});
+
+router.post('/drivers/:id/payout', async (req, res) => {
+  const driver = await Driver.findById(requireId(req.params.id, 'Driver'));
+  if (!driver) throw new HttpError(404, 'Driver not found');
+  const reference = text(req.body?.reference);
+  if (reference.length < 3 || reference.length > 60) {
+    throw new HttpError(400, 'Enter the payment reference (3 to 60 characters)');
+  }
+  const expected = Number(req.body?.expected);
+  if (!Number.isFinite(expected)) throw new HttpError(400, 'Invalid request');
+
+  await payDriver(driver, { expected, reference, paidBy: req.admin.email });
+  res.status(201).json({ ok: true });
 });
 
 router.get('/', async (_req, res) => {

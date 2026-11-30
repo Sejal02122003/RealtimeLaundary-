@@ -31,10 +31,34 @@ const settingsSchema = new mongoose.Schema({
   key: { type: String, default: 'main', unique: true },
   orderRules: {
     minOrder: { type: Number, default: 150 },
-    taxRate: { type: Number, default: 18 },
     codEnabled: { type: Boolean, default: true },
   },
   slots: { type: [slotSchema], default: defaultSlots },
+  // Fees, GST and driver pay. Nothing extra is charged until an admin sets it.
+  billing: {
+    platformFee: { type: Number, default: 0 },
+    deliveryFee: { type: Number, default: 0 },
+    freeDeliveryAbove: { type: Number, default: 0 }, // 0 means never free
+    gst: {
+      enabled: { type: Boolean, default: false },
+      serviceRate: { type: Number, default: 18 },
+      feeRate: { type: Number, default: 18 }, // fees and driver commission
+      sac: { type: String, default: '999712' },
+      gstin: { type: String, default: '' },
+      legalName: { type: String, default: '' },
+      address: { type: String, default: '' },
+      state: { type: String, default: '' },
+    },
+    // A trip pays its distance times the rate per km. Drivers cannot be
+    // assigned until the rate is set.
+    driver: {
+      pickupPerKm: { type: Number, default: 0 },
+      deliveryPerKm: { type: Number, default: 0 },
+      commissionRate: { type: Number, default: 0 },
+    },
+    // Where trip distances are measured from.
+    shop: { address: String, lat: Number, lng: Number },
+  },
   // Nothing is paid out until an admin saves a complete set of rules.
   referral: {
     confirmed: { type: Boolean, default: false },

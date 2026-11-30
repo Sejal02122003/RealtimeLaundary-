@@ -17,6 +17,7 @@ import Header from '../components/Header.jsx'
 import Icon from '../components/Icon.jsx'
 import LoadState from '../components/LoadState.jsx'
 import MapPreview from '../components/MapPreview.jsx'
+import PayBreakdown from '../components/PayBreakdown.jsx'
 import PhotoPicker from '../components/PhotoPicker.jsx'
 import Sheet from '../components/Sheet.jsx'
 import Step from '../components/Step.jsx'
@@ -63,6 +64,15 @@ export default function JobDetail({ jobId }) {
             </h2>
             <p className="card__text">{closedNote(job, today)}</p>
           </div>
+          {['offered', 'done'].includes(job.status) && (
+            <section className="card earning">
+              <h2>{job.status === 'done' ? 'You earned' : 'You will earn'}</h2>
+              <PayBreakdown pay={job.pay} />
+              {job.status === 'done' && (
+                <p className="earning__note">{job.paidOut ? 'Paid to you' : 'Waiting to be paid'}</p>
+              )}
+            </section>
+          )}
         </div>
       )}
     </main>
@@ -282,6 +292,11 @@ function JobForm({ job }) {
               {error}
             </p>
           )}
+
+          <section className="card earning">
+            <h2>Your earning for this trip</h2>
+            <PayBreakdown pay={job.pay} />
+          </section>
 
           <button type="button" className="text-button report" onClick={() => setReporting(true)}>
             Could not {isPickup ? 'pick up' : 'deliver'}?

@@ -8,6 +8,7 @@ const { driverStats } = require('../../services/driverStats');
 const { dateRange } = require('../../utils/query');
 const { TIME_ZONE, dayKey } = require('../../utils/time');
 const { toCsv } = require('../../utils/csv');
+const { round2 } = require('../../services/billing');
 const { HttpError } = require('../../utils/http');
 
 const router = express.Router();
@@ -95,6 +96,8 @@ const REPORTS = {
           orders: { $sum: 1 },
           sales: { $sum: '$subtotal' },
           discount: { $sum: '$discount' },
+          platformFee: { $sum: { $ifNull: ['$platformFee', 0] } },
+          deliveryFee: { $sum: { $ifNull: ['$deliveryFee', 0] } },
           tax: { $sum: '$tax' },
           total: { $sum: '$total' },
         },
@@ -102,8 +105,82 @@ const REPORTS = {
       { $sort: { _id: 1 } },
     ]);
     return [
-      ['Date', 'Orders', 'Sales', 'Discounts', 'Tax', 'Total'],
-      ...rows.map((r) => [r._id, r.orders, r.sales, r.discount, r.tax, r.total]),
+      ['Date', 'Orders', 'Sales', 'Discounts', 'Platform fees', 'Delivery fees', 'Tax', 'Total'],
+      ...rows.map((r) => [
+        r._id,
+        r.orders,
+        r.sales,
+        r.discount,
+        round2(r.platformFee),
+        round2(r.deliveryFee),
+        round2(r.tax),
+        r.total,
+      ]),
+    ];
+  },
+
+  /** One row per tax invoice, by the date it was issued. */
+  async gst(range) {
+    const rows = await Order.find({ 'invoice.issuedAt': range }).sort({ 'invoice.issuedAt': 1 });
+    return [
+      [
+        'Invoice date', 'Invoice no.', 'Order', 'Customer', 'Seller GSTIN', 'SAC',
+        'Service value', 'Service GST %', 'Service CGST', 'Service SGST',
+        'Fee value', 'Fee GST %', 'Fee CGST', 'Fee SGST',
+        'Total GST', 'Round off', 'Invoice total', 'Refunded',
+      ],
+      ...rows.map((o) => [
+        day(o.invoice.issuedAt),
+        o.invoice.number,
+        o.code,
+        o.customerName,
+        o.gst.seller?.gstin,
+        o.gst.sac,
+        o.gst.serviceTaxable,
+        o.gst.serviceRate,
+        o.gst.serviceCgst,
+        o.gst.serviceSgst,
+        o.gst.feeTaxable,
+        o.gst.feeRate,
+        o.gst.feeCgst,
+        o.gst.feeSgst,
+        o.tax,
+        o.roundOff,
+        o.total,
+        o.refunded,
+      ]),
+    ];
+  },
+
+  /** One row per completed trip, with the commission and GST deducted. */
+  async earnings(range) {
+    const rows = await Job.find({ status: 'done', closedAt: range })
+      .sort({ closedAt: 1 })
+      .populate('driver', 'name phone');
+    return [
+      [
+        'Date', 'Driver', 'Phone', 'Order', 'Trip', 'Distance (km)', 'Rate per km', 'Trip fee',
+        'Commission %', 'Commission',
+        'GST on commission', 'Driver receives', 'Paid out',
+      ],
+      ...rows.map((job) => {
+        const pay = job.payBreakdown();
+        return [
+          day(job.closedAt),
+          job.driver?.name,
+          job.driver?.phone,
+          job.orderId,
+          job.type,
+          pay.distanceKm,
+          pay.perKm || '',
+          pay.gross,
+          pay.commissionRate,
+          pay.commission,
+          pay.commissionGst,
+          pay.net,
+          job.payoutId ? 'Yes' : 'No',
+        ];
+      }),
     ];
   },
 

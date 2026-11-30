@@ -6,7 +6,8 @@ import LocationPicker from './LocationPicker.jsx'
 const AREA_MAX_LENGTH = 30
 
 export default function AddressForm({ onSaved }) {
-  const { actions } = useStore()
+  const { request } = useStore()
+  const [busy, setBusy] = useState(false)
   const [fields, setFields] = useState({ label: '', line: '', area: '' })
   const [location, setLocation] = useState(null)
   const [error, setError] = useState('')
@@ -26,12 +27,19 @@ export default function AddressForm({ onSaved }) {
     },
   })
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault()
     const address = Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, v.trim()]))
     if (Object.values(address).some((v) => !v)) return setError('Fill in all three fields')
-    actions.addAddress(location ? { ...address, location } : address)
-    onSaved()
+    setBusy(true)
+    try {
+      await request('/me/addresses', { method: 'POST', body: { ...address, location } })
+      onSaved()
+    } catch (err) {
+      setError(err.message)
+      setBusy(false)
+    }
+    return undefined
   }
 
   return (
@@ -54,7 +62,7 @@ export default function AddressForm({ onSaved }) {
           {error}
         </p>
       )}
-      <button type="submit" className="primary-button">
+      <button type="submit" className="primary-button" disabled={busy}>
         Save address
       </button>
     </form>

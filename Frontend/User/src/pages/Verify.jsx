@@ -1,26 +1,45 @@
 import { useState } from 'react'
+import { api } from '../api/client.js'
 import { Redirect, useRouter } from '../routes/router.jsx'
 import { useStore } from '../context/store.jsx'
 import { useToast } from '../components/Toast.jsx'
 import FlowHeader from '../components/FlowHeader.jsx'
 
-// Demo only: a real OTP must be generated and checked by the backend.
-const DEMO_OTP = '1234'
-
 export default function Verify() {
   const { navigate } = useRouter()
-  const { pendingContact, actions } = useStore()
+  const { pending, actions } = useStore()
   const showToast = useToast()
   const [otp, setOtp] = useState('')
   const [error, setError] = useState('')
-  const [missingContact] = useState(!pendingContact)
+  const [busy, setBusy] = useState(false)
 
-  if (missingContact) return <Redirect to="/" />
+  if (!pending) return <Redirect to="/" />
+  const { phone, name, referralCode, demoOtp } = pending
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault()
-    if (otp !== DEMO_OTP) return setError('That OTP is not correct')
-    navigate('/home', { replace: true, onUpdate: actions.login })
+    setBusy(true)
+    setError('')
+    try {
+      const { token } = await api('/auth/verify', {
+        method: 'POST',
+        body: { phone, otp, name, referralCode },
+      })
+      navigate('/home', { replace: true, onUpdate: () => actions.signIn(token) })
+    } catch (err) {
+      setError(err.message)
+      setBusy(false)
+    }
+  }
+
+  const resend = async () => {
+    try {
+      await api('/auth/otp', { method: 'POST', body: { phone } })
+      showToast('A new OTP has been sent')
+      setError('')
+    } catch (err) {
+      setError(err.message)
+    }
   }
 
   return (
@@ -29,7 +48,7 @@ export default function Verify() {
       <form className="screen__form" onSubmit={handleSubmit} noValidate>
         <div className="screen__scroll">
           <p className="muted">
-            Enter the 4-digit code for <strong>{pendingContact}</strong>
+            Enter the 4-digit code for <strong>+91 {phone}</strong>
           </p>
           <input
             className="otp-input"
@@ -51,17 +70,13 @@ export default function Verify() {
               {error}
             </p>
           )}
-          <p className="note">Demo mode: no message is sent. Use {DEMO_OTP}.</p>
-          <button
-            type="button"
-            className="text-button text-button--start"
-            onClick={() => showToast(`Demo OTP is ${DEMO_OTP}`)}
-          >
+          {demoOtp && <p className="note">Demo mode: no message is sent. Use {demoOtp}.</p>}
+          <button type="button" className="text-button text-button--start" onClick={resend}>
             Resend OTP
           </button>
         </div>
         <footer className="screen__footer">
-          <button type="submit" className="primary-button" disabled={otp.length < 4}>
+          <button type="submit" className="primary-button" disabled={otp.length < 4 || busy}>
             Verify and continue
           </button>
         </footer>

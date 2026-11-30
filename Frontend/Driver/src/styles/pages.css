@@ -1284,3 +1284,97 @@ label.capture {
   font-size: 13px;
   font-weight: 700;
 }
+
+/* ---------- Pay and earnings ---------- */
+.pay div {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 3px 0;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.pay dt {
+  color: var(--subtle);
+}
+
+.pay dd {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.pay .pay__total {
+  margin-top: 6px;
+  padding-top: 9px;
+  border-top: 1px solid var(--border);
+  font-size: 15.5px;
+  font-weight: 700;
+}
+
+.pay__total dt {
+  color: var(--ink);
+}
+
+.earning {
+  flex-shrink: 0;
+  margin-top: 12px;
+  padding: 14px 16px;
+}
+
+.job-detail .earning {
+  margin-top: 0;
+}
+
+.earning h2 {
+  margin-bottom: 8px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.earning__note {
+  margin-top: 8px;
+  color: var(--subtle);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.owed {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 13px 15px;
+  background: var(--success-bg);
+  border-radius: var(--radius);
+  color: var(--success-ink);
+}
+
+.owed div {
+  flex: 1;
+}
+
+.owed h2 {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.owed p {
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.owed strong {
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.offer .offer__earn {
+  margin-top: 10px;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.offer__earn strong {
+  font-size: 16px;
+}

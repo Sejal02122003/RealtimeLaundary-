@@ -19,8 +19,15 @@ export const VEHICLES = {
   van: 'Van',
 }
 
-export const formatRupees = (amount) =>
-  `${amount < 0 ? '−' : ''}₹${Math.abs(amount).toLocaleString('en-IN')}`
+export const formatRupees = (amount) => {
+  // Paise are shown only when there are some.
+  const digits = Number.isInteger(amount) ? 0 : 2
+  const number = Math.abs(amount).toLocaleString('en-IN', {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  })
+  return `${amount < 0 ? '−' : ''}₹${number}`
+}
 
 export const formatNumber = (value) => value.toLocaleString('en-IN')
 

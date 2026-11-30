@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Redirect, useRouter } from '../routes/router.jsx'
 import { useDefaultAddress, useStore } from '../context/store.jsx'
-import { getSchedule } from '../utils/utils.js'
+import { getSchedule, priceCart } from '../utils/utils.js'
 import AddressForm from '../components/AddressForm.jsx'
 import FlowHeader from '../components/FlowHeader.jsx'
 import Icon from '../components/Icon.jsx'
@@ -9,19 +9,19 @@ import Sheet from '../components/Sheet.jsx'
 
 export default function Schedule() {
   const { navigate } = useRouter()
-  const { booking, addresses, actions } = useStore()
+  const { booking, catalog, customer, actions } = useStore()
   const defaultAddress = useDefaultAddress()
   const [sheet, setSheet] = useState(null)
-  const [emptyCart] = useState(() => Object.keys(booking.cart).length === 0)
+  const [emptyCart] = useState(() => priceCart(booking.cart, catalog.services).count === 0)
 
   if (emptyCart) return <Redirect to="/home" />
 
-  const address = addresses.find((a) => a.id === booking.addressId) ?? defaultAddress
-  const { days, slots, date, slot } = getSchedule(booking)
+  const address = customer.addresses.find((a) => a.id === booking.addressId) ?? defaultAddress
+  const { days, slots, date, slot } = getSchedule(booking, catalog.slots)
 
   const review = () =>
     navigate('/review', {
-      onUpdate: () => actions.setBooking({ date, slot: slot.id }),
+      onUpdate: () => actions.setBooking({ date, slot: slot.id, addressId: address.id }),
     })
 
   return (
@@ -32,12 +32,12 @@ export default function Schedule() {
         <section className="card address">
           <Icon name="pin" />
           <div>
-            <h2>{address.label}</h2>
-            <p>{address.line}</p>
-            <p>Same address for delivery</p>
+            <h2>{address?.label ?? 'Pickup address'}</h2>
+            <p>{address?.line ?? 'Add the address we should come to.'}</p>
+            {address && <p>Same address for delivery</p>}
           </div>
-          <button type="button" className="text-button" onClick={() => setSheet('pick')}>
-            Change
+          <button type="button" className="text-button" onClick={() => setSheet(address ? 'pick' : 'new')}>
+            {address ? 'Change' : 'Add'}
           </button>
         </section>
 
@@ -59,6 +59,7 @@ export default function Schedule() {
         </div>
 
         <h2 className="section-title">Pickup time</h2>
+        {slots.length === 0 && <p className="muted">No pickup times are open right now.</p>}
         <div className="slots" role="group" aria-label="Pickup time">
           {slots.map((s) => (
             <button
@@ -66,7 +67,7 @@ export default function Schedule() {
               type="button"
               className="option"
               disabled={s.disabled}
-              aria-pressed={s.id === slot.id}
+              aria-pressed={s.id === slot?.id}
               onClick={() => actions.setBooking({ date, slot: s.id })}
             >
               {s.label}
@@ -93,8 +94,8 @@ export default function Schedule() {
       </div>
 
       <footer className="screen__footer">
-        <button type="button" className="primary-button" onClick={review}>
-          Review order
+        <button type="button" className="primary-button" disabled={!address || !slot} onClick={review}>
+          {address ? 'Review order' : 'Add an address to continue'}
         </button>
       </footer>
 
@@ -104,15 +105,15 @@ export default function Schedule() {
         onClose={() => setSheet(null)}
       >
         {sheet === 'new' ? (
-          <AddressForm onSaved={() => setSheet('pick')} />
+          <AddressForm onSaved={() => setSheet(null)} />
         ) : (
           <div className="choices">
-            {addresses.map((a) => (
+            {customer.addresses.map((a) => (
               <button
                 key={a.id}
                 type="button"
                 className="choice"
-                aria-pressed={a.id === address.id}
+                aria-pressed={a.id === address?.id}
                 onClick={() => {
                   actions.setBooking({ addressId: a.id })
                   setSheet(null)

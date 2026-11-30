@@ -1,15 +1,20 @@
-import { ITEMS, SLOTS, STAGES } from '../data/data.js'
+import { STAGES } from '../data/data.js'
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-
-const OFFER = { code: 'FRESH40', amount: 40, minimum: 200 }
-const TAX_RATE = 0.18
 const DELIVERY_DAYS = 2
 
-export const formatRupees = (amount) => `₹${Math.abs(amount).toLocaleString('en-IN')}`
+export const formatRupees = (amount) => {
+  // Paise are shown only when there are some.
+  const digits = Number.isInteger(amount) ? 0 : 2
+  const number = Math.abs(amount).toLocaleString('en-IN', {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  })
+  return `₹${number}`
+}
 
-// Dates are stored as local "YYYY-MM-DD" strings to avoid timezone shifts.
+// Dates are handled as local "YYYY-MM-DD" strings to avoid timezone shifts.
 export const toISODate = (date) => {
   const pad = (n) => String(n).padStart(2, '0')
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
@@ -33,8 +38,15 @@ export const shortDate = (iso) => {
 
 export const longDate = (iso) => `${WEEKDAYS[fromISODate(iso).getDay()]} ${shortDate(iso)}`
 
-export const clockTime = (date) =>
-  `${date.getHours() % 12 || 12}:${String(date.getMinutes()).padStart(2, '0')}`
+/** "26 Nov" for a moment sent by the server. */
+export const dayOf = (moment) => shortDate(toISODate(new Date(moment)))
+
+/** "26 Nov, 8:10 AM" */
+export const momentOf = (moment) => {
+  const date = new Date(moment)
+  const time = `${date.getHours() % 12 || 12}:${String(date.getMinutes()).padStart(2, '0')}`
+  return `${dayOf(moment)}, ${time} ${date.getHours() < 12 ? 'AM' : 'PM'}`
+}
 
 export const initials = (name) =>
   name
@@ -44,50 +56,21 @@ export const initials = (name) =>
     .map((part) => part[0]?.toUpperCase())
     .join('')
 
-export const getItem = (id) => ITEMS.find((entry) => entry.id === id)
-
-export const countPieces = (lines) => lines.reduce((sum, line) => sum + line.qty, 0)
-
-export function priceCart(cart) {
-  const lines = ITEMS.filter((entry) => cart[entry.id] > 0).map((entry) => ({
-    itemId: entry.id,
-    name: entry.name,
-    qty: cart[entry.id],
-    amount: entry.price * cart[entry.id],
-  }))
-  const count = countPieces(lines)
-  const subtotal = lines.reduce((sum, line) => sum + line.amount, 0)
-  const discount = subtotal >= OFFER.minimum ? OFFER.amount : 0
-  const tax = Math.round((subtotal - discount) * TAX_RATE)
-
+/** The basket priced from the catalogue. Items no longer sold are left out. */
+export function priceCart(cart, services) {
+  const lines = services
+    .filter((service) => cart[service.id] > 0)
+    .map((service) => ({
+      id: service.id,
+      name: service.name,
+      qty: cart[service.id],
+      amount: service.price * cart[service.id],
+    }))
   return {
     lines,
-    count,
-    subtotal,
-    discount,
-    offerCode: OFFER.code,
-    tax,
-    total: subtotal - discount + tax,
+    count: lines.reduce((sum, line) => sum + line.qty, 0),
+    subtotal: lines.reduce((sum, line) => sum + line.amount, 0),
   }
-}
-
-export const describeLines = (lines) =>
-  lines
-    .map(({ itemId, qty }) => `${qty} ${getItem(itemId).nouns[qty === 1 ? 0 : 1]}`)
-    .join(', ')
-
-export function serviceName(lines) {
-  const categories = [...new Set(lines.map((line) => getItem(line.itemId).category))]
-  if (categories.length > 1) return 'Mixed services'
-  const names = {
-    'wash-iron': 'Wash & iron',
-    'by-weight': 'Wash by weight',
-    'dry-clean': 'Dry clean',
-    packages: 'Package',
-    ironing: 'Ironing',
-    premium: 'Premium',
-  }
-  return names[categories[0]]
 }
 
 export function orderStatus(order) {
@@ -98,9 +81,11 @@ export function orderStatus(order) {
 }
 
 /** Resolves the pickup day and time, skipping slots that have already started. */
-export function getSchedule(booking, now = new Date()) {
+export function getSchedule(booking, openSlots, now = new Date()) {
   const today = toISODate(now)
-  const isOpen = (date, slot) => date !== today || now.getHours() < slot.startHour
+  const pad = (n) => String(n).padStart(2, '0')
+  const clock = `${pad(now.getHours())}:${pad(now.getMinutes())}`
+  const isOpen = (date, slot) => date !== today || clock < slot.start
 
   const days = [0, 1, 2, 3].map((offset) => {
     const date = addDays(today, offset)
@@ -108,22 +93,21 @@ export function getSchedule(booking, now = new Date()) {
       date,
       label: offset === 0 ? 'Today' : WEEKDAYS[fromISODate(date).getDay()],
       day: fromISODate(date).getDate(),
-      disabled: !SLOTS.some((slot) => isOpen(date, slot)),
+      disabled: !openSlots.some((slot) => isOpen(date, slot)),
     }
   })
 
   const day = days.find((d) => d.date === booking.date && !d.disabled) ?? days.find((d) => !d.disabled)
-  const slots = SLOTS.map((slot) => ({ ...slot, disabled: !isOpen(day.date, slot) }))
-  const preferred = [booking.slot, '10-12']
-    .map((id) => slots.find((slot) => slot.id === id && !slot.disabled))
-    .find(Boolean)
+  const slots = openSlots.map((slot) => ({ ...slot, disabled: !day || !isOpen(day.date, slot) }))
+  const slot =
+    slots.find((s) => s.id === booking.slot && !s.disabled) ?? slots.find((s) => !s.disabled)
 
   return {
     days,
     slots,
-    date: day.date,
-    slot: preferred ?? slots.find((slot) => !slot.disabled),
-    deliveryDate: addDays(day.date, DELIVERY_DAYS),
+    date: day?.date,
+    slot,
+    deliveryDate: day && addDays(day.date, DELIVERY_DAYS),
   }
 }
 

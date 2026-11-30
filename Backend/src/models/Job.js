@@ -24,7 +24,9 @@ const jobSchema = new mongoose.Schema(
       area: { type: String, required: true },
       note: { type: String, default: '' },
     },
+    // One way between the shop and the customer.
     distanceKm: Number,
+    distanceSource: { type: String, enum: ['road', 'estimate', 'admin'] },
     service: { type: String, default: '' },
 
     // Estimated at booking; replaced by the driver's count at pickup.
@@ -45,7 +47,18 @@ const jobSchema = new mongoose.Schema(
     },
 
     photo: String,
+    // What the driver receives for this trip, after commission and its GST.
     earning: { type: Number, default: 0 },
+    // How `earning` was worked out, fixed when the trip was offered.
+    pay: {
+      perKm: Number,
+      gross: Number,
+      commissionRate: Number,
+      commission: Number,
+      commissionGstRate: Number,
+      commissionGst: Number,
+    },
+    payoutId: { type: mongoose.Schema.Types.ObjectId, ref: 'DriverPayout', default: null },
     acceptedAt: Date,
     closedAt: Date, // set when the job becomes done, missed or declined
     onTime: Boolean,
@@ -84,8 +97,25 @@ jobSchema.methods.toClient = function toClient() {
       cashStatus: this.payment.cashStatus,
       collected: this.payment.collected,
     },
+    pay: this.payBreakdown(),
+    paidOut: Boolean(this.payoutId),
     closedAt: this.closedAt ?? null,
     missedReason: this.missedReason ?? null,
+  };
+};
+
+/** Jobs saved before commission existed paid the driver their whole fee. */
+jobSchema.methods.payBreakdown = function payBreakdown() {
+  return {
+    // 0 for trips that paid a fixed fee.
+    perKm: this.pay?.perKm ?? 0,
+    distanceKm: this.distanceKm ?? null,
+    gross: this.pay?.gross ?? this.earning,
+    commissionRate: this.pay?.commissionRate ?? 0,
+    commission: this.pay?.commission ?? 0,
+    commissionGstRate: this.pay?.commissionGstRate ?? 0,
+    commissionGst: this.pay?.commissionGst ?? 0,
+    net: this.earning,
   };
 };
 

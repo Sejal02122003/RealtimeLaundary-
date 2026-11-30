@@ -28,7 +28,7 @@ export default function Dashboard() {
   const tiles = [
     ['amber', 'orders', attention.unassigned, 'Order', 'without a driver', '/orders?filter=needs-driver'],
     ['blue', 'drivers', attention.pendingDrivers, 'Driver', 'to verify', '/drivers'],
-    ['green', 'finance', attention.withdrawals, 'Withdrawal request', '', '/finance'],
+    ['green', 'finance', attention.withdrawals, 'Withdrawal request', '', '/finance?tab=withdrawals'],
     ['red', 'refund', attention.refunds, 'Refund request', '', '/orders?filter=refunds'],
   ]
 

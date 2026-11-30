@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useRouter } from '../routes/router.jsx'
+import { Link, useRouter } from '../routes/router.jsx'
 import { useAction, useResource } from '../hooks/hooks.js'
 import { formatRupees } from '../utils/utils.js'
 import { FormModal } from '../components/Modal.jsx'
@@ -205,7 +205,6 @@ function PriceInput({ service, onSave }) {
 
 function OrderRules({ rules, busy, onSave }) {
   const [minOrder, setMinOrder] = useState(String(rules.minOrder))
-  const [taxRate, setTaxRate] = useState(String(rules.taxRate))
   const [codEnabled, setCodEnabled] = useState(rules.codEnabled)
 
   return (
@@ -213,7 +212,7 @@ function OrderRules({ rules, busy, onSave }) {
       className="card block form"
       onSubmit={(event) => {
         event.preventDefault()
-        onSave({ minOrder, taxRate, codEnabled })
+        onSave({ minOrder, codEnabled })
       }}
     >
       <h2>Order rules</h2>
@@ -221,10 +220,9 @@ function OrderRules({ rules, busy, onSave }) {
         Minimum order value (₹)
         <input inputMode="numeric" value={minOrder} onChange={(e) => setMinOrder(e.target.value.replace(/\D/g, ''))} />
       </label>
-      <label className="field">
-        Tax rate (%)
-        <input inputMode="numeric" value={taxRate} onChange={(e) => setTaxRate(e.target.value.replace(/\D/g, ''))} />
-      </label>
+      <p className="hint">
+        Fees and GST are set on the <Link to="/billing" className="link">Fees &amp; GST</Link> page.
+      </p>
       <label className="check">
         <input type="checkbox" checked={codEnabled} onChange={(e) => setCodEnabled(e.target.checked)} />
         Allow cash on delivery

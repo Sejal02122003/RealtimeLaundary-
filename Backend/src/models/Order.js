@@ -21,6 +21,42 @@ const STAGE = {
   DELIVERED: 6,
 };
 
+const itemSchema = new mongoose.Schema(
+  {
+    serviceId: { type: mongoose.Schema.Types.ObjectId, ref: 'Service' },
+    name: String,
+    category: String,
+    unit: String,
+    qty: Number,
+    price: Number,
+    amount: Number,
+  },
+  { _id: false },
+);
+
+// The GST charged on this order, fixed at the moment it was placed.
+const gstSchema = new mongoose.Schema(
+  {
+    enabled: Boolean,
+    serviceRate: Number,
+    feeRate: Number,
+    sac: String,
+    serviceTaxable: Number,
+    feeTaxable: Number,
+    serviceCgst: Number,
+    serviceSgst: Number,
+    feeCgst: Number,
+    feeSgst: Number,
+    seller: {
+      legalName: String,
+      gstin: String,
+      address: String,
+      state: String,
+    },
+  },
+  { _id: false },
+);
+
 const orderSchema = new mongoose.Schema({
   code: { type: String, required: true, unique: true },
   customer: { type: mongoose.Schema.Types.ObjectId, ref: 'Customer', required: true, index: true },
@@ -28,12 +64,24 @@ const orderSchema = new mongoose.Schema({
   phone: { type: String, required: true },
   address: { type: String, required: true },
   area: { type: String, required: true },
+  // The map pin of the address, if the customer set one.
+  location: { type: new mongoose.Schema({ lat: Number, lng: Number }, { _id: false }) },
   service: { type: String, required: true },
   pieces: { type: Number, required: true },
+  items: [itemSchema],
   subtotal: { type: Number, required: true },
   discount: { type: Number, default: 0 },
-  tax: { type: Number, default: 0 },
+  offerCode: String,
+  platformFee: { type: Number, default: 0 },
+  deliveryFee: { type: Number, default: 0 },
+  tax: { type: Number, default: 0 }, // all GST on the order
+  gst: gstSchema,
+  roundOff: { type: Number, default: 0 },
   total: { type: Number, required: true },
+  invoice: {
+    type: new mongoose.Schema({ number: String, issuedAt: Date }, { _id: false }),
+    default: null,
+  },
   payment: {
     method: { type: String, enum: ['online', 'cod', 'wallet'], required: true },
     paid: { type: Boolean, default: false },
@@ -51,9 +99,19 @@ const orderSchema = new mongoose.Schema({
     type: new mongoose.Schema({ reason: String, requestedAt: Date }, { _id: false }),
     default: null,
   },
+  pickupDay: String, // "YYYY-MM-DD", chosen by the customer
+  deliveryDay: String,
+  stageTimes: [new mongoose.Schema({ stage: Number, at: Date }, { _id: false })],
   placedAt: { type: Date, required: true, index: true },
   deliveredAt: Date,
   demo: Boolean,
+});
+
+// Records when each stage was reached, for the customer's timeline.
+orderSchema.pre('save', function recordStage() {
+  if (this.isNew || this.isModified('stage')) {
+    this.stageTimes.push({ stage: this.stage, at: new Date() });
+  }
 });
 
 module.exports = { Order: mongoose.model('Order', orderSchema), STAGES, STAGE };

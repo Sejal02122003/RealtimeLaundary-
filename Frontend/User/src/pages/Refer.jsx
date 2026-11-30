@@ -1,22 +1,18 @@
 import { useState } from 'react'
 import { useStore } from '../context/store.jsx'
-import { SPONSOR, TEAM, TOTAL_EARNED } from '../data/data.js'
-import { copyText, formatRupees, initials, shareInvite } from '../utils/utils.js'
+import { useResource } from '../hooks/useResource.js'
+import { copyText, dayOf, formatRupees, initials, shareInvite } from '../utils/utils.js'
+import LoadState from '../components/LoadState.jsx'
 import { useToast } from '../components/Toast.jsx'
 
 export default function Refer() {
-  const { user } = useStore()
+  const { customer } = useStore()
+  const { data, error, reload } = useResource('/referrals')
   const showToast = useToast()
-  const [level, setLevel] = useState(0)
-
-  const stats = [
-    { label: 'Direct', value: TEAM[0].length },
-    { label: 'Whole team', value: TEAM.flat().length },
-    { label: 'Total earned', value: formatRupees(TOTAL_EARNED), earned: true },
-  ]
+  const [level, setLevel] = useState(1)
 
   const copyCode = async () => {
-    const copied = await copyText(user.referralCode)
+    const copied = await copyText(customer.referralCode)
     showToast(copied ? 'Code copied' : 'Could not copy the code')
   }
 
@@ -28,7 +24,7 @@ export default function Refer() {
         <section className="refer-card">
           <h2>Your referral code</h2>
           <div className="refer-card__code">
-            <strong>{user.referralCode}</strong>
+            <strong>{customer.referralCode}</strong>
             <button type="button" onClick={copyCode}>
               Copy
             </button>
@@ -36,53 +32,76 @@ export default function Refer() {
           <button
             type="button"
             className="primary-button"
-            onClick={() => shareInvite(user.referralCode, showToast)}
+            onClick={() => shareInvite(customer.referralCode, showToast)}
           >
             Share invite link
           </button>
         </section>
 
-        <p className="eligibility">
-          <strong>Eligibility: Active</strong>
-          <span>Sponsor: {SPONSOR}</span>
-        </p>
-
-        <dl className="team-stats">
-          {stats.map((stat) => (
-            <div key={stat.label} className={`card${stat.earned ? ' is-earned' : ''}`}>
-              <dd>{stat.value}</dd>
-              <dt>{stat.label}</dt>
-            </div>
-          ))}
-        </dl>
-
-        <div className="levels" role="group" aria-label="Team level">
-          {TEAM.map((members, i) => (
-            <button
-              key={i}
-              type="button"
-              className="option"
-              aria-pressed={level === i}
-              onClick={() => setLevel(i)}
-            >
-              Level {i + 1} ({members.length})
-            </button>
-          ))}
-        </div>
-
-        <ul className="card rows members" key={level}>
-          {TEAM[level].map((member) => (
-            <li key={member.name}>
-              <span className="avatar avatar--small">{initials(member.name)}</span>
-              <div>
-                <h3>{member.name}</h3>
-                <p>{member.joined ? `Joined ${member.joined} · Active` : 'No order yet'}</p>
-              </div>
-              <strong>{formatRupees(member.earned)}</strong>
-            </li>
-          ))}
-        </ul>
+        {!data ? (
+          <LoadState error={error} onRetry={reload} />
+        ) : (
+          <Team data={data} level={level} onLevel={setLevel} />
+        )}
       </div>
     </main>
+  )
+}
+
+function Team({ data, level, onLevel }) {
+  const at = (n) => data.team.filter((m) => m.level === n)
+  const stats = [
+    { label: 'Direct', value: at(1).length },
+    { label: 'Whole team', value: data.team.length },
+    { label: 'Total earned', value: formatRupees(data.totalEarned), earned: true },
+  ]
+  const members = at(level)
+
+  return (
+    <>
+      <p className="eligibility">
+        <strong>Sponsor</strong>
+        <span>{data.sponsorName ?? 'You joined directly'}</span>
+      </p>
+
+      <dl className="team-stats">
+        {stats.map((stat) => (
+          <div key={stat.label} className={`card${stat.earned ? ' is-earned' : ''}`}>
+            <dd>{stat.value}</dd>
+            <dt>{stat.label}</dt>
+          </div>
+        ))}
+      </dl>
+
+      <div className="levels" role="group" aria-label="Team level">
+        {Array.from({ length: data.levels }, (_, i) => i + 1).map((n) => (
+          <button
+            key={n}
+            type="button"
+            className="option"
+            aria-pressed={level === n}
+            onClick={() => onLevel(n)}
+          >
+            Level {n} ({at(n).length})
+          </button>
+        ))}
+      </div>
+
+      <ul className="card rows members" key={level}>
+        {members.map((member) => (
+          <li key={member.id}>
+            <span className="avatar avatar--small">{initials(member.name)}</span>
+            <div>
+              <h3>{member.name}</h3>
+              <p>
+                Joined {dayOf(member.joinedAt)} · {member.hasOrder ? 'Active' : 'No order yet'}
+              </p>
+            </div>
+            <strong>{formatRupees(member.earned)}</strong>
+          </li>
+        ))}
+        {members.length === 0 && <li>Nobody at this level yet.</li>}
+      </ul>
+    </>
   )
 }

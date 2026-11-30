@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { Link, useRouter } from '../routes/router.jsx'
 import { useDefaultAddress, useStore } from '../context/store.jsx'
-import { STAGES, TEAM } from '../data/data.js'
-import { formatRupees, shareInvite, toISODate } from '../utils/utils.js'
+import { useResource } from '../hooks/useResource.js'
+import { STAGES } from '../data/data.js'
+import { formatRupees, shareInvite, shortDate } from '../utils/utils.js'
 import Banners from '../components/Banners.jsx'
 import Basket from '../components/Basket.jsx'
 import Icon from '../components/Icon.jsx'
@@ -16,20 +17,19 @@ const SERVICES = [
   { label: 'Premium', icon: 'star', category: 'premium' },
 ]
 
-const TEAM_SIZE = TEAM.flat().length
-
 export default function Home() {
   const { navigate } = useRouter()
-  const { user, orders, wallet, unread, actions } = useStore()
+  const { customer, actions } = useStore()
+  const orders = useResource('/orders', { interval: 15_000 })
+  const wallet = useResource('/wallet')
+  const referrals = useResource('/referrals')
   const address = useDefaultAddress()
   const showToast = useToast()
   const [withdrawing, setWithdrawing] = useState(false)
 
-  const order = orders.find((o) => o.status === 'active')
-  const month = toISODate(new Date()).slice(0, 7)
-  const earned = wallet.transactions
-    .filter((t) => t.type === 'earning' && (t.month ?? t.date.slice(0, 7)) === month)
-    .reduce((sum, t) => sum + t.amount, 0)
+  const order = orders.data?.orders.find((o) => o.status === 'active')
+  const money = wallet.data?.wallet
+  const team = referrals.data
 
   const book = (category) => navigate('/items', { onUpdate: () => actions.setBooking({ category }) })
 
@@ -39,31 +39,29 @@ export default function Home() {
         <div className="home__hero">
           <header className="home__header">
             <div>
-              <h1>Hi, {user.name.split(' ')[0]}</h1>
-              <p>
-                Pickup from {address.label}, {address.area}
-              </p>
+              <h1>Hi, {customer.name.split(' ')[0]}</h1>
+              <p>{address ? `Pickup from ${address.label}, ${address.area}` : 'Book your first pickup'}</p>
             </div>
             <button
               type="button"
               className="home__bell"
-              aria-label={unread ? 'Notifications, unread' : 'Notifications'}
+              aria-label="Account and updates"
               onClick={() => navigate('/account', { transition: 'fade' })}
             >
               <Icon name="bell" />
-              {unread && <span className="home__dot" />}
             </button>
           </header>
 
           {order ? (
-            <Link to={`/orders/${order.id}`} className="order-banner">
+            <Link to={`/orders/${order.code}`} className="order-banner">
               <span className="order-banner__info">
                 <span className="order-banner__top">
-                  <span>Order #{order.id}</span>
+                  <span>Order #{order.code}</span>
                   <span>Track ›</span>
                 </span>
                 <strong>
-                  {STAGES[order.stage]}, {order.eta.startsWith('by') ? order.eta : `delivery ${order.eta}`}
+                  {STAGES[order.stage]}
+                  {order.deliveryDay && `, delivery on ${shortDate(order.deliveryDay)}`}
                 </strong>
                 <span
                   className="order-banner__progress"
@@ -83,7 +81,9 @@ export default function Home() {
           ) : (
             <Link to="/items" className="order-banner">
               <span className="order-banner__info">
-                <span className="order-banner__top">No active orders</span>
+                <span className="order-banner__top">
+                  {orders.data ? 'No active orders' : 'Checking your orders'}
+                </span>
                 <strong>Book your next pickup ›</strong>
               </span>
               <Basket className="order-banner__art" />
@@ -112,16 +112,21 @@ export default function Home() {
         <div className="home__stats">
           <section className="card home__stat">
             <p>Wallet balance</p>
-            <strong>{formatRupees(wallet.balance)}</strong>
-            <button type="button" className="text-button" onClick={() => setWithdrawing(true)}>
+            <strong>{money ? formatRupees(money.balance) : '–'}</strong>
+            <button
+              type="button"
+              className="text-button"
+              disabled={!money}
+              onClick={() => setWithdrawing(true)}
+            >
               Withdraw ›
             </button>
           </section>
           <section className="card home__stat home__stat--earned">
             <p>Earned this month</p>
-            <strong>{formatRupees(earned)}</strong>
+            <strong>{team ? formatRupees(team.monthEarned) : '–'}</strong>
             <Link to="/refer" transition="fade">
-              Team of {TEAM_SIZE} ›
+              Team of {team?.team.length ?? 0} ›
             </Link>
           </section>
         </div>
@@ -130,10 +135,10 @@ export default function Home() {
           <div>
             <h2>Invite friends, earn rewards</h2>
             <p>
-              Your code: <strong>{user.referralCode}</strong>
+              Your code: <strong>{customer.referralCode}</strong>
             </p>
           </div>
-          <button type="button" onClick={() => shareInvite(user.referralCode, showToast)}>
+          <button type="button" onClick={() => shareInvite(customer.referralCode, showToast)}>
             Share
           </button>
         </section>
@@ -143,7 +148,14 @@ export default function Home() {
         </button>
       </div>
 
-      <WithdrawSheet open={withdrawing} onClose={() => setWithdrawing(false)} />
+      {money && (
+        <WithdrawSheet
+          open={withdrawing}
+          wallet={money}
+          onDone={wallet.reload}
+          onClose={() => setWithdrawing(false)}
+        />
+      )}
     </main>
   )
 }

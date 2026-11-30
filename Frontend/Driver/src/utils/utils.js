@@ -2,7 +2,15 @@ const TIME_ZONE = 'Asia/Kolkata'
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
-export const formatRupees = (amount) => `₹${amount.toLocaleString('en-IN')}`
+export const formatRupees = (amount) => {
+  // Paise are shown only when there are some.
+  const digits = Number.isInteger(amount) ? 0 : 2
+  const number = Math.abs(amount).toLocaleString('en-IN', {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  })
+  return `${amount < 0 ? '−' : ''}₹${number}`
+}
 
 export const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`
 

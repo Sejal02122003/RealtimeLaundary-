@@ -28,6 +28,28 @@ Run `admin:create` again with the same email to reset a password.
 
 `seed:demo` writes to the database in `Backend/.env`. Running it again replaces the demo records only. It refuses to run when `NODE_ENV` is `production`.
 
+## Fees, GST and commission
+
+All rates are set on the **Fees, GST & commission** page. They start at zero with GST off, and changes apply only to new orders and new trips.
+
+| Setting | Effect |
+| --- | --- |
+| Platform fee, delivery fee | Added to each customer bill. Delivery can be free above an item total |
+| Charge GST | Needs a GSTIN and business details. GST is added to services and fees as CGST + SGST |
+| Rate per km, commission % | A trip fee is the distance × the rate per km, set separately for pickup and delivery. The driver receives it less commission, less GST on the commission |
+| Shop location | Where trip distances are measured from (one way to the customer). Required when a per-km rate is set |
+| Before assigning | Both rates and a measurable (or typed) distance are needed, otherwise the assignment is refused |
+
+Distances use Google road distance when `GOOGLE_MAPS_SERVER_KEY` is set in `Backend/.env.local` (a server key with the **Routes API** and billing enabled; not the browser key). Without it, or if Google fails, the straight line between the map pins × 1.3 is used. If neither works (no map pin and no key, or more than 100 km), the admin types the distance when assigning.
+
+- **Invoices:** a delivered order that was billed with GST gets a numbered tax invoice, such as `FF26-27/000001`.
+- **Referral commission:** calculated on the service value after offers, never on fees or GST, and reduced for refunds.
+- **Finance & payouts:** *Revenue & GST* shows totals for any dates. *Driver payouts* lists what each driver is owed and records payments you make outside the app.
+- **Reports:** *GST invoices* and *Driver earnings* download as CSV.
+- **Not covered:** credit notes for refunds, IGST for other states, TDS or TCS, and netting a driver's cash against their pay. Confirm rates and filings with an accountant.
+
+The money rules are in `Backend/src/services/billing.js`.
+
 ## Verifying drivers
 
 Open a driver from the Drivers page. For each document, view the photos, tick the checks and choose **Verify**, or **Reject** with a reason the driver sees. Then:
@@ -57,7 +79,7 @@ Nothing is calculated until the rules are saved on the Referral network page. Af
 
 ## What is not connected
 
-- **Customer app:** apart from the home screen banners (the Banners page), it does not use this backend yet, so new orders, sign-ups, refund requests and withdrawal requests come only from the demo data. Prices, slots, offers and order rules saved here do not reach it.
+- **Online payment:** there is no payment gateway, so customers pay by cash on delivery or wallet.
 - **Push notifications:** messages and the automatic switches are saved, but nothing is delivered to phones.
 - **Payments:** approving a withdrawal updates the wallet and records the payout. Send the money separately.
 - **Driver distance:** drivers do not share a location, so the assign list shows only their open jobs.

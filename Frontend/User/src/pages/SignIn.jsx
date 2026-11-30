@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { api } from '../api/client.js'
 import { useRouter } from '../routes/router.jsx'
 import { useStore } from '../context/store.jsx'
 import Basket from '../components/Basket.jsx'
@@ -8,39 +9,68 @@ import Sheet from '../components/Sheet.jsx'
 import Policies from '../components/Policies.jsx'
 import './SignIn.css'
 
-// Placeholder data until the referral lookup API exists in the backend.
-const REFERRERS = {
-  PRIYA482: 'Priya Sharma',
-}
+const phoneDigits = (value) => value.replace(/[\s-]/g, '').replace(/^\+91/, '')
 
-const isValidContact = (value) => {
-  const trimmed = value.trim()
-  if (trimmed.includes('@')) return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)
-  return /^(\+91)?[6-9]\d{9}$/.test(trimmed.replace(/\s/g, ''))
+/** Whose network the referral code belongs to, looked up as it is typed. */
+function useReferrer(code) {
+  const [referrer, setReferrer] = useState(null)
+
+  useEffect(() => {
+    setReferrer(null)
+    if (code.length < 5) return undefined
+    let cancelled = false
+    const timer = setTimeout(() => {
+      api(`/auth/referrer?code=${encodeURIComponent(code)}`)
+        .then(({ name }) => !cancelled && setReferrer(name))
+        // The code is checked again when the account is created.
+        .catch(() => {})
+    }, 300)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [code])
+
+  return referrer
 }
 
 export default function SignIn() {
-  const [contact, setContact] = useState('98765 43210')
   const { pathname, query, navigate, back } = useRouter()
   const isSignUp = pathname === '/signup'
   const { actions } = useStore()
-  const [referralCode, setReferralCode] = useState(
-    () => query.get('ref')?.toUpperCase() ?? 'PRIYA482',
-  )
+  const [name, setName] = useState('')
+  const [phone, setPhone] = useState('')
+  const [referralCode, setReferralCode] = useState(() => query.get('ref')?.toUpperCase() ?? '')
   const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
   const [showPolicies, setShowPolicies] = useState(false)
 
-  const referrer = isSignUp ? REFERRERS[referralCode] : null
+  const referrer = useReferrer(isSignUp ? referralCode : '')
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault()
-    if (!isValidContact(contact)) {
-      setError('Enter a valid mobile number or email')
-      return
-    }
+    if (isSignUp && name.trim().length < 2) return setError('Enter your name')
+    const number = phoneDigits(phone)
+    if (!/^[6-9]\d{9}$/.test(number)) return setError('Enter a valid 10-digit mobile number')
+
     setError('')
-    // TODO: call the send-OTP API here.
-    navigate('/verify', { onUpdate: () => actions.startLogin(contact.trim()) })
+    setBusy(true)
+    try {
+      const { demoOtp } = await api('/auth/otp', { method: 'POST', body: { phone: number } })
+      const details = isSignUp ? { name: name.trim(), referralCode } : {}
+      navigate('/verify', {
+        onUpdate: () => actions.startLogin({ phone: number, demoOtp, ...details }),
+      })
+    } catch (err) {
+      setError(err.message)
+      setBusy(false)
+    }
+    return undefined
+  }
+
+  const edit = (setter) => (event) => {
+    setter(event.target.value)
+    setError('')
   }
 
   return (
@@ -57,26 +87,33 @@ export default function SignIn() {
         <h1>{isSignUp ? 'Create your account' : 'Welcome back'}</h1>
         <p className="signin__intro">We will send you a one-time code.</p>
 
-        <label htmlFor="contact">Mobile number or email</label>
-        <input
-          id="contact"
-          className="field"
-          type="text"
-          autoComplete="username"
-          placeholder="Mobile number or email"
-          value={contact}
-          onChange={(e) => {
-            setContact(e.target.value)
-            setError('')
-          }}
-          aria-invalid={Boolean(error)}
-          aria-describedby={error ? 'contact-error' : undefined}
-        />
-        {error && (
-          <p id="contact-error" className="signin__error" role="alert">
-            {error}
-          </p>
+        {isSignUp && (
+          <>
+            <label htmlFor="name">Full name</label>
+            <input
+              id="name"
+              className="field"
+              autoComplete="name"
+              maxLength={40}
+              placeholder="Your name"
+              value={name}
+              onChange={edit(setName)}
+            />
+          </>
         )}
+
+        <label htmlFor="phone">Mobile number</label>
+        <input
+          id="phone"
+          className="field"
+          type="tel"
+          inputMode="numeric"
+          autoComplete="tel-national"
+          maxLength={15}
+          placeholder="10-digit mobile number"
+          value={phone}
+          onChange={edit(setPhone)}
+        />
 
         {isSignUp && (
           <>
@@ -91,7 +128,10 @@ export default function SignIn() {
               maxLength={12}
               placeholder="ENTER CODE"
               value={referralCode}
-              onChange={(e) => setReferralCode(e.target.value.toUpperCase().trim())}
+              onChange={(e) => {
+                setReferralCode(e.target.value.toUpperCase().trim())
+                setError('')
+              }}
             />
 
             <div aria-live="polite">
@@ -105,10 +145,25 @@ export default function SignIn() {
           </>
         )}
 
+        {error && (
+          <p className="signin__error" role="alert">
+            {error}
+          </p>
+        )}
+
         <div className="signin__footer">
-          <button type="submit" className="primary-button">
-            Send OTP
+          <button type="submit" className="primary-button" disabled={busy}>
+            {busy ? <span className="spinner" aria-label="Please wait" /> : 'Send OTP'}
           </button>
+          <p>
+            {isSignUp ? 'Already registered? ' : 'New here? '}
+            <button
+              type="button"
+              onClick={() => navigate(isSignUp ? '/signin' : '/signup', { replace: true })}
+            >
+              {isSignUp ? 'Log in' : 'Create an account'}
+            </button>
+          </p>
           <p>
             By continuing you accept the{' '}
             <button type="button" onClick={() => setShowPolicies(true)}>

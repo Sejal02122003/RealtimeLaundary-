@@ -1,9 +1,10 @@
 import { useSession } from '../context/session.jsx'
 import { useResource } from '../hooks/useResource.js'
-import { formatRupees, historyDetail, plural } from '../utils/utils.js'
+import { dayKey, formatRupees, historyDetail, plural, shortDate } from '../utils/utils.js'
 import CountUp from '../components/CountUp.jsx'
 import Icon from '../components/Icon.jsx'
 import LoadState from '../components/LoadState.jsx'
+import PayBreakdown from '../components/PayBreakdown.jsx'
 import { Link } from '../routes/router.jsx'
 
 export default function History() {
@@ -28,7 +29,7 @@ export default function History() {
     )
   }
 
-  const { today, earnings, jobsDone, onTimePercent, declined, cash, jobs } = data
+  const { today, earnings, owed, payouts, jobsDone, onTimePercent, declined, cash, jobs } = data
 
   return (
     <main className="screen">
@@ -40,11 +41,25 @@ export default function History() {
           <strong>
             <CountUp value={earnings.total} format={formatRupees} />
           </strong>
-          <p>
-            {earnings.incentive
-              ? `Includes ${formatRupees(earnings.incentive)} incentive`
-              : 'Last 7 days'}
-          </p>
+          <p>Last 7 days, after commission</p>
+        </section>
+
+        <section className="card earning">
+          <h2>This week in detail</h2>
+          <PayBreakdown
+            pay={earnings}
+            feeLabel={`Trip fees (${plural(earnings.jobs, 'trip')})`}
+            totalLabel="Your earnings"
+            total={earnings.total}
+          />
+        </section>
+
+        <section className="owed">
+          <div>
+            <h2>Waiting to be paid</h2>
+            <p>Paid by the office, outside this app</p>
+          </div>
+          <strong>{formatRupees(owed)}</strong>
         </section>
 
         <dl className="history-stats">
@@ -69,6 +84,29 @@ export default function History() {
           <strong>{formatRupees(cash.amount)}</strong>
         </section>
 
+        {payouts.length > 0 && (
+          <>
+            <h2 className="section-title">Payments received</h2>
+            <ul className="card history-list">
+              {payouts.map((payout) => (
+                <li key={payout.id}>
+                  <span className="avatar">
+                    <Icon name="wallet" size={19} />
+                  </span>
+                  <div>
+                    <h3>{formatRupees(payout.amount)}</h3>
+                    <p>
+                      {shortDate(dayKey(payout.at))} · {plural(payout.jobs, 'trip')} · Ref{' '}
+                      {payout.reference}
+                    </p>
+                  </div>
+                  <span className="badge badge--green">Paid</span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+
         <h2 className="section-title">Completed jobs</h2>
         {jobs.length === 0 ? (
           <p className="empty">Your finished jobs will show here.</p>
@@ -86,7 +124,7 @@ export default function History() {
                   <p>{historyDetail(job, today)}</p>
                 </div>
                 <span className={job.status === 'done' ? 'badge badge--green' : 'badge badge--red'}>
-                  {job.status === 'done' ? 'Done' : 'Missed'}
+                  {job.status === 'done' ? `+ ${formatRupees(job.pay.net)}` : 'Missed'}
                 </span>
               </li>
             ))}

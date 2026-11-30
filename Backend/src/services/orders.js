@@ -8,12 +8,20 @@ const { Refund } = require('../models/Finance');
 const { getSettings } = require('../models/Settings');
 const { moveMoney } = require('./wallet');
 const { createCommissions } = require('./commissions');
+const { issueInvoice } = require('./invoices');
+const { driverPay } = require('./billing');
+const { tripDistance, hasPoint } = require('./distance');
 const { dayKey, atTime, addDays } = require('../utils/time');
 const { HttpError } = require('../utils/http');
 
 const OPEN_JOB = ['offered', 'assigned'];
-const JOB_EARNING = 63;
 const DELIVERY_BY = '18:30';
+
+/** Everything that happens once an order has been delivered. */
+async function afterDelivery(order) {
+  await issueInvoice(order);
+  await createCommissions(order);
+}
 
 /** Which trip the order needs a driver for, or null if none right now. */
 function legFor(order) {
@@ -34,21 +42,44 @@ function assertOpen(order) {
   if (order.stage === STAGE.DELIVERED) throw new HttpError(409, 'This order is already delivered');
 }
 
-/** Today if the time is still ahead, otherwise tomorrow. */
-function nextDue(time) {
+/**
+ * The customer's chosen day while it is still ahead. Otherwise today if the time
+ * has not passed, or tomorrow.
+ */
+function nextDue(time, chosen) {
   const today = dayKey();
-  const day = atTime(today, time) > new Date() ? today : addDays(today, 1);
+  const ahead = (day) => atTime(day, time) > new Date();
+  const day = chosen && ahead(chosen) ? chosen : ahead(today) ? today : addDays(today, 1);
   return { day, dueAt: atTime(day, time) };
 }
 
-async function assignDriver(order, driver) {
+/** `distanceKm` is the admin's own figure; without it the distance is measured. */
+async function assignDriver(order, driver, { distanceKm } = {}) {
   assertOpen(order);
   const leg = legFor(order);
   if (!leg) throw new HttpError(409, 'Mark the order ready for delivery first');
 
-  const { slots } = await getSettings();
+  const { slots, billing } = await getSettings();
   const slot = slots.find((s) => s.id === order.pickupSlot) ?? slots[0];
   const isPickup = leg === 'pickup';
+  if (!billing.driver[`${leg}PerKm`]) {
+    throw new HttpError(409, `Set the ${leg} rate per km in Fees, GST & commission first`);
+  }
+  // Measured first, so a slow map service never leaves the order half changed.
+  const distance =
+    distanceKm === undefined
+      ? await tripDistance(billing.shop, order)
+      : { km: distanceKm, source: 'admin' };
+  // Without a distance the trip would pay nothing.
+  if (!distance?.km) {
+    throw new HttpError(
+      409,
+      hasPoint(billing.shop)
+        ? 'The distance could not be measured. Enter the trip km and assign again.'
+        : 'Set the shop location in Fees, GST & commission, or enter the trip km',
+    );
+  }
+  const { net, ...pay } = driverPay(billing, leg, distance.km);
 
   await cancelJobs(order.code);
   await Job.updateMany({ orderId: order.code, type: leg }, { current: false });
@@ -58,7 +89,7 @@ async function assignDriver(order, driver) {
       type: leg,
       driver: driver._id,
       status: 'offered',
-      ...nextDue(isPickup ? slot.end : DELIVERY_BY),
+      ...nextDue(isPickup ? slot.end : DELIVERY_BY, isPickup ? order.pickupDay : order.deliveryDay),
       slotLabel: isPickup ? slot.label : '',
       customer: {
         name: order.customerName,
@@ -67,13 +98,16 @@ async function assignDriver(order, driver) {
         area: order.area,
         note: order.instructions,
       },
+      distanceKm: distance.km,
+      distanceSource: distance.source,
       service: order.service,
       pieces: order.pieces,
       otp: isPickup ? order.pickupOtp : order.deliveryOtp,
       payment: isPickup
         ? undefined
         : { method: order.payment.method, amount: order.payment.method === 'cod' ? order.total : 0 },
-      earning: JOB_EARNING,
+      earning: net,
+      pay,
     });
   } catch (err) {
     if (err.code === 11000) throw new HttpError(409, 'Another change was just made. Try again.');
@@ -115,7 +149,7 @@ async function setStage(order, stage) {
     if (order.payment.method !== 'cod') order.payment.paid = true;
   }
   await order.save();
-  if (stage === STAGE.DELIVERED) await createCommissions(order);
+  if (stage === STAGE.DELIVERED) await afterDelivery(order);
 }
 
 /** Returns money to the customer's wallet and records the refund. */
@@ -177,7 +211,7 @@ async function syncFromJob(job) {
   }
 
   await order.save();
-  if (order.stage === STAGE.DELIVERED) await createCommissions(order);
+  if (order.stage === STAGE.DELIVERED) await afterDelivery(order);
 }
 
 module.exports = { OPEN_JOB, legFor, assignDriver, setStage, cancelOrder, refundOrder, syncFromJob, cancelJobs };

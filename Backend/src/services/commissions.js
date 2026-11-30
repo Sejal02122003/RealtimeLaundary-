@@ -13,7 +13,11 @@ async function createCommissions(order) {
   if (!referral.confirmed || order.stage !== STAGE.DELIVERED || order.cancelled) return;
   if (referral.trigger === 'delivered_paid' && !order.payment.paid) return;
 
-  const base = order.total - order.refunded;
+  // Referral commission is a share of the service value only: never of GST or
+  // fees, and reduced in proportion to any refund.
+  const serviceValue = order.subtotal - order.discount;
+  const kept = order.total > 0 ? 1 - order.refunded / order.total : 0;
+  const base = Math.max(serviceValue * kept, 0);
   const monthStart = atTime(`${dayKey().slice(0, 7)}-01`);
   const seen = new Set([String(order.customer)]);
   let member = await Customer.findById(order.customer);

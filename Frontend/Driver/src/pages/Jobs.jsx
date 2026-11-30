@@ -152,7 +152,7 @@ function Dashboard() {
                   <p>
                     {[
                       offer.customer.area,
-                      offer.distanceKm && `${offer.distanceKm} km`,
+                      offer.distanceKm != null && `${offer.distanceKm} km`,
                       jobWindow(offer, today),
                     ]
                       .filter(Boolean)
@@ -160,6 +160,11 @@ function Dashboard() {
                   </p>
                 </div>
               </div>
+              <p className="offer__earn">
+                You earn <strong>{formatRupees(offer.pay.net)}</strong>
+                {offer.pay.commission > 0 &&
+                  ` · fee ${formatRupees(offer.pay.gross)} less commission`}
+              </p>
               <div className="offer__actions">
                 <button
                   type="button"
@@ -253,7 +258,7 @@ function JobCard({ job, today }) {
           <strong>{customer.name}</strong>
           <span className="job__area">
             {customer.area}
-            {distanceKm && ` · ${distanceKm} km`}
+            {distanceKm != null && ` · ${distanceKm} km`}
           </span>
           <span className="job__summary">{summary}</span>
         </span>

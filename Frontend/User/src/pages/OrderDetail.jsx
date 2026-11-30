@@ -1,79 +1,108 @@
 import { useState } from 'react'
-import { Redirect, useRouter } from '../routes/router.jsx'
+import { useRouter } from '../routes/router.jsx'
 import { useStore } from '../context/store.jsx'
-import { PAYMENT_METHODS, PICKED_UP_STAGE, STAGES } from '../data/data.js'
-import { describeLines, formatRupees, initials } from '../utils/utils.js'
+import { useResource } from '../hooks/useResource.js'
+import { PAYMENT_METHODS, STAGES } from '../data/data.js'
+import { formatRupees, initials, momentOf } from '../utils/utils.js'
+import Bill from '../components/Bill.jsx'
 import FlowHeader from '../components/FlowHeader.jsx'
 import Icon from '../components/Icon.jsx'
+import LoadState from '../components/LoadState.jsx'
 import Sheet from '../components/Sheet.jsx'
 import { useToast } from '../components/Toast.jsx'
 
+const OTP_TEXT = {
+  pickup: ['Pickup OTP', 'Share it when the driver collects your clothes'],
+  delivery: ['Delivery OTP', 'Share only after you receive your clothes'],
+}
+
 export default function OrderDetail({ orderId }) {
   const { query, navigate } = useRouter()
-  const { orders, actions } = useStore()
-  const showToast = useToast()
-  const [sheetOpen, setSheetOpen] = useState(false)
-
-  const order = orders.find((o) => o.id === orderId)
-  if (!order) return <Redirect to="/orders" />
-
-  const isActive = order.status === 'active'
-  const isCancelled = order.status === 'cancelled'
-  const canCancel = isActive && order.stage < PICKED_UP_STAGE
-  // Right after payment, "back" should leave the booking flow.
+  const { data, error, reload } = useResource(`/orders/${orderId}`, { interval: 10_000 })
+  // Right after ordering, "back" should leave the booking flow.
   const goToOrders = query.get('new')
     ? () => navigate('/orders', { replace: true, transition: 'back' })
     : undefined
 
+  if (!data) {
+    return (
+      <main className="screen">
+        <FlowHeader title={`Order #${orderId}`} fallback="/orders" onBack={goToOrders} />
+        <LoadState error={error} onRetry={reload} />
+      </main>
+    )
+  }
+  return <Order order={data.order} reload={reload} onBack={goToOrders} />
+}
+
+function Order({ order, reload, onBack }) {
+  const { navigate } = useRouter()
+  const { request, actions } = useStore()
+  const showToast = useToast()
+  const [sheetOpen, setSheetOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
+
+  const isActive = order.status === 'active'
+  const isCancelled = order.status === 'cancelled'
+
+  /** Sends a change, then shows the order as the server has it now. */
+  const change = async (path, body, message) => {
+    setBusy(true)
+    try {
+      await request(`/orders/${order.code}/${path}`, { method: 'POST', body })
+      showToast(message)
+      setSheetOpen(false)
+    } catch (err) {
+      showToast(err.message)
+    }
+    await reload()
+    setBusy(false)
+  }
+
   const bookAgain = () => {
-    const cart = Object.fromEntries(order.lines.map((l) => [l.itemId, l.qty]))
+    const cart = Object.fromEntries(order.items.filter((i) => i.id).map((i) => [i.id, i.qty]))
     navigate('/items', { onUpdate: () => actions.setBooking({ cart }) })
   }
 
   return (
     <main className="screen">
       <FlowHeader
-        title={`Order #${order.id}`}
-        subtitle={`${describeLines(order.lines)} · ${formatRupees(order.total)} ${PAYMENT_METHODS[order.payment].short}`}
+        title={`Order #${order.code}`}
+        subtitle={`${formatRupees(order.bill.total)} · ${PAYMENT_METHODS[order.payment].short}`}
         fallback="/orders"
-        onBack={goToOrders}
+        onBack={onBack}
       />
 
       <div className="screen__scroll">
-        {isActive && (
+        {order.otp && (
           <section className="otp-card">
             <div>
-              <h2>Delivery OTP</h2>
-              <p>Share only after you receive your clothes</p>
+              <h2>{OTP_TEXT[order.otp.type][0]}</h2>
+              <p>{OTP_TEXT[order.otp.type][1]}</p>
             </div>
-            <strong>{order.otp}</strong>
+            <strong>{order.otp.code}</strong>
           </section>
         )}
 
         {isCancelled && (
           <p className="banner banner--red">
             This order was cancelled.
-            {order.payment !== 'cod' && ` ${formatRupees(order.total)} was added to your wallet.`}
+            {order.refunded > 0 && ` ${formatRupees(order.refunded)} was added to your wallet.`}
+          </p>
+        )}
+        {!isCancelled && order.refunded > 0 && (
+          <p className="banner banner--green">
+            {formatRupees(order.refunded)} was refunded to your wallet.
           </p>
         )}
 
         {isActive && (
           <section className="card partner">
-            <span className="avatar">{order.partner ? initials(order.partner) : '…'}</span>
+            <span className="avatar">{order.driverName ? initials(order.driverName) : '…'}</span>
             <div>
-              <h2>{order.partner ?? 'Assigning a partner'}</h2>
+              <h2>{order.driverName || 'Assigning a partner'}</h2>
               <p>Your delivery partner</p>
             </div>
-            {order.partner && (
-              <button
-                type="button"
-                className="partner__call"
-                aria-label={`Call ${order.partner}`}
-                onClick={() => showToast('Calling is not connected in this demo')}
-              >
-                <Icon name="phone" size={20} />
-              </button>
-            )}
           </section>
         )}
 
@@ -92,25 +121,50 @@ export default function OrderDetail({ orderId }) {
                     {done && <Icon name="check" size={14} strokeWidth={3.2} />}
                   </span>
                   <span>{stage}</span>
-                  <time>{order.times[i]}</time>
+                  <time>{(done || current) && order.times[i] ? momentOf(order.times[i]) : ''}</time>
                 </li>
               )
             })}
           </ol>
         )}
 
+        <h2 className="section-title">Bill details</h2>
+        {!order.items.length && (
+          <p className="muted">
+            {order.service}, {order.pieces} pieces
+          </p>
+        )}
+        <Bill items={order.items} bill={order.bill} />
+        <p className="muted invoice__note">
+          Pickup from {order.address}, {order.area}
+        </p>
+
+        {order.hasInvoice && (
+          <button
+            type="button"
+            className="outline-button invoice-link"
+            onClick={() => navigate(`/orders/${order.code}/invoice`)}
+          >
+            View tax invoice
+          </button>
+        )}
+
         <div className="order-actions">
           <button type="button" className="soft-button" onClick={bookAgain}>
             Book again
           </button>
-          {!isCancelled && (
+          {(order.canCancel || order.canRequestRefund || order.refundRequested) && (
             <button
               type="button"
               className="outline-button"
-              disabled={Boolean(order.refundRequest)}
+              disabled={order.refundRequested}
               onClick={() => setSheetOpen(true)}
             >
-              {order.refundRequest ? 'Refund requested' : 'Cancel / refund'}
+              {order.refundRequested
+                ? 'Refund requested'
+                : order.canCancel
+                  ? 'Cancel order'
+                  : 'Ask for refund'}
             </button>
           )}
         </div>
@@ -118,34 +172,28 @@ export default function OrderDetail({ orderId }) {
 
       <Sheet
         open={sheetOpen}
-        title={canCancel ? 'Cancel order' : 'Request a refund'}
+        title={order.canCancel ? 'Cancel order' : 'Request a refund'}
         onClose={() => setSheetOpen(false)}
       >
-        {canCancel ? (
+        {order.canCancel ? (
           <div className="form">
             <p className="form__hint">
-              Cancel order #{order.id}?
-              {order.payment !== 'cod' && ` ${formatRupees(order.total)} will go to your wallet.`}
+              Cancel order #{order.code}?
+              {order.paid && ` ${formatRupees(order.bill.total)} will go to your wallet.`}
             </p>
             <button
               type="button"
               className="primary-button primary-button--danger"
-              onClick={() => {
-                actions.cancelOrder(order.id)
-                setSheetOpen(false)
-                showToast('Order cancelled')
-              }}
+              disabled={busy}
+              onClick={() => change('cancel', {}, 'Order cancelled')}
             >
               Cancel order
             </button>
           </div>
         ) : (
           <RefundForm
-            onSubmit={(reason) => {
-              actions.requestRefund(order.id, reason)
-              setSheetOpen(false)
-              showToast('Refund request sent')
-            }}
+            busy={busy}
+            onSubmit={(reason) => change('refund-request', { reason }, 'Refund request sent')}
           />
         )}
       </Sheet>
@@ -153,7 +201,7 @@ export default function OrderDetail({ orderId }) {
   )
 }
 
-function RefundForm({ onSubmit }) {
+function RefundForm({ busy, onSubmit }) {
   const [reason, setReason] = useState('')
 
   return (
@@ -171,7 +219,7 @@ function RefundForm({ onSubmit }) {
         Reason
         <textarea rows={3} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />
       </label>
-      <button type="submit" className="primary-button" disabled={!reason.trim()}>
+      <button type="submit" className="primary-button" disabled={busy || !reason.trim()}>
         Send request
       </button>
     </form>

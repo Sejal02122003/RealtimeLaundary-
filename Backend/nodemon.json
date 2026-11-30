@@ -1,5 +1,5 @@
 {
-  "watch": ["index.js", "src", ".env"],
+  "watch": ["index.js", "src", ".env", ".env.local"],
   "env": {
     "OTP_DEMO_MODE": "true"
   }

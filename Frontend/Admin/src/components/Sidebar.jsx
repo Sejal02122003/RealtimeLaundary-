@@ -9,6 +9,7 @@ const LINKS = [
   ['/drivers', 'Drivers', 'drivers'],
   ['/services', 'Services & pricing', 'services'],
   ['/banners', 'Banners', 'banners'],
+  ['/billing', 'Fees, GST & commission', 'billing'],
   ['/referrals', 'Referral network', 'referrals'],
   ['/finance', 'Finance & payouts', 'finance'],
   ['/reports', 'Reports & notifications', 'reports'],

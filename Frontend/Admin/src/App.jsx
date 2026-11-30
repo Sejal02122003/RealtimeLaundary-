@@ -8,6 +8,7 @@ import Customers from './pages/Customers.jsx'
 import Drivers from './pages/Drivers.jsx'
 import Services from './pages/Services.jsx'
 import Banners from './pages/Banners.jsx'
+import Billing from './pages/Billing.jsx'
 import Referrals from './pages/Referrals.jsx'
 import Finance from './pages/Finance.jsx'
 import Reports from './pages/Reports.jsx'
@@ -19,6 +20,7 @@ const ROUTES = {
   '/drivers': Drivers,
   '/services': Services,
   '/banners': Banners,
+  '/billing': Billing,
   '/referrals': Referrals,
   '/finance': Finance,
   '/reports': Reports,

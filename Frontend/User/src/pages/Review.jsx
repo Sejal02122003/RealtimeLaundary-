@@ -1,58 +1,78 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Redirect, useRouter } from '../routes/router.jsx'
-import { nextOrderId, useDefaultAddress, useStore } from '../context/store.jsx'
+import { useStore } from '../context/store.jsx'
+import { useResource } from '../hooks/useResource.js'
 import { PAYMENT_METHODS } from '../data/data.js'
 import { formatRupees, getSchedule, longDate, priceCart } from '../utils/utils.js'
+import Bill from '../components/Bill.jsx'
 import FlowHeader from '../components/FlowHeader.jsx'
+import LoadState from '../components/LoadState.jsx'
 
 export default function Review() {
   const { navigate } = useRouter()
-  const { booking, addresses, orders, wallet, actions } = useStore()
-  const defaultAddress = useDefaultAddress()
-  const [processing, setProcessing] = useState(false)
-  const [emptyCart] = useState(() => Object.keys(booking.cart).length === 0)
-  const timer = useRef(null)
+  const { booking, catalog, customer, request, actions } = useStore()
+  const wallet = useResource('/wallet')
+  // The server works out the bill, so offers, fees and GST are always current.
+  const [quote, setQuote] = useState({ data: null, error: null })
+  const [placing, setPlacing] = useState(false)
+  const [error, setError] = useState('')
+  // Kept as it was on arrival: placing the order empties the basket.
+  const [cart] = useState(() => priceCart(booking.cart, catalog.services))
 
-  useEffect(() => () => clearTimeout(timer.current), [])
+  const loadQuote = useCallback(async () => {
+    setQuote((q) => ({ ...q, error: null }))
+    try {
+      const items = cart.lines.map(({ id, qty }) => ({ id, qty }))
+      setQuote({ data: await request('/quote', { method: 'POST', body: { items } }), error: null })
+    } catch (err) {
+      setQuote({ data: null, error: err })
+    }
+  }, [cart, request])
 
-  if (emptyCart) return <Redirect to="/home" />
+  useEffect(() => {
+    if (cart.count) loadQuote()
+  }, [cart, loadQuote])
 
-  const address = addresses.find((a) => a.id === booking.addressId) ?? defaultAddress
-  const { date, slot, deliveryDate } = getSchedule(booking)
-  const { lines, subtotal, discount, offerCode, tax, total } = priceCart(booking.cart)
+  if (!cart.count) return <Redirect to="/home" />
 
-  const walletShort = wallet.balance < total
-  const payment = booking.payment === 'wallet' && walletShort ? 'online' : booking.payment
+  const address = customer.addresses.find((a) => a.id === booking.addressId)
+  const { date, slot, deliveryDate } = getSchedule(booking, catalog.slots)
+  if (!address || !slot) return <Redirect to="/schedule" />
 
-  const methods = {
-    online: 'UPI, card or net banking',
-    wallet: `Balance ${formatRupees(wallet.balance)}${walletShort ? ' · Not enough' : ''}`,
-    cod: 'Pay the driver when clothes arrive',
+  const bill = quote.data?.bill
+  const balance = wallet.data?.wallet.balance ?? 0
+  const walletShort = !bill || balance < bill.total
+  const allowed = { cod: catalog.rules.codEnabled, wallet: !walletShort }
+  const payment = allowed[booking.payment] ? booking.payment : Object.keys(allowed).find((m) => allowed[m])
+  const notes = {
+    cod: allowed.cod ? 'Pay the driver when clothes arrive' : 'Not available right now',
+    wallet: `Balance ${formatRupees(balance)}${bill && walletShort ? ' · Not enough' : ''}`,
   }
 
-  const placeOrder = () => {
-    const id = nextOrderId(orders)
-    navigate(`/orders/${id}?new=1`, {
-      replace: true,
-      onUpdate: () =>
-        actions.placeOrder({
-          id,
-          lines,
-          total,
+  const placeOrder = async () => {
+    setPlacing(true)
+    setError('')
+    try {
+      const { order } = await request('/orders', {
+        method: 'POST',
+        body: {
+          items: cart.lines.map(({ id, qty }) => ({ id, qty })),
+          addressId: address.id,
+          pickupDay: date,
+          slot: slot.id,
+          instructions: booking.instructions,
           payment,
-          address: address.label,
-          pickupDate: date,
-          slot,
-          deliveryDate,
-        }),
-    })
-  }
-
-  const handlePay = () => {
-    if (payment !== 'online') return placeOrder()
-    // TODO: open the payment gateway here. This delay only simulates it.
-    setProcessing(true)
-    timer.current = setTimeout(placeOrder, 1200)
+          expectedTotal: bill.total,
+        },
+      })
+      navigate(`/orders/${order.code}?new=1`, { replace: true, onUpdate: actions.clearBooking })
+    } catch (err) {
+      setError(err.message)
+      setPlacing(false)
+      // Prices or the balance may have changed.
+      loadQuote()
+      wallet.reload()
+    }
   }
 
   return (
@@ -69,66 +89,63 @@ export default function Review() {
           </p>
         </section>
 
-        <dl className="card bill">
-          {lines.map((line) => (
-            <div key={line.itemId}>
-              <dt>
-                {line.name} × {line.qty}
-              </dt>
-              <dd>{formatRupees(line.amount)}</dd>
-            </div>
-          ))}
-          <div className="bill__subtotal">
-            <dt>Subtotal</dt>
-            <dd>{formatRupees(subtotal)}</dd>
-          </div>
-          {discount > 0 && (
-            <div className="bill__offer">
-              <dt>Offer {offerCode}</dt>
-              <dd>− {formatRupees(discount)}</dd>
-            </div>
-          )}
-          <div className="bill__muted">
-            <dt>Taxes</dt>
-            <dd>{formatRupees(tax)}</dd>
-          </div>
-          <div className="bill__total">
-            <dt>Total</dt>
-            <dd>{formatRupees(total)}</dd>
-          </div>
-        </dl>
+        {!bill ? (
+          <LoadState error={quote.error} onRetry={loadQuote} />
+        ) : (
+          <>
+            <Bill items={quote.data.items} bill={bill} />
+            {bill.deliveryFee > 0 && bill.freeDeliveryAbove > bill.subtotal && (
+              <p className="note">
+                Add items worth {formatRupees(bill.freeDeliveryAbove - bill.subtotal)} more for free
+                delivery.
+              </p>
+            )}
+          </>
+        )}
 
-        <fieldset className="payments" disabled={processing}>
+        <fieldset className="payments" disabled={placing}>
           <legend className="section-title">Payment method</legend>
-          {Object.entries(PAYMENT_METHODS).map(([id, method]) => (
+          {['cod', 'wallet'].map((id) => (
             <label key={id} className="payment">
               <input
                 type="radio"
                 name="payment"
                 value={id}
                 checked={payment === id}
-                disabled={id === 'wallet' && walletShort}
+                disabled={!allowed[id]}
                 onChange={() => actions.setBooking({ payment: id })}
               />
               <span>
-                <strong>{method.label}</strong>
-                <small>{methods[id]}</small>
+                <strong>{PAYMENT_METHODS[id].label}</strong>
+                <small>{notes[id]}</small>
               </span>
             </label>
           ))}
         </fieldset>
+        {error && (
+          <p className="form__error" role="alert">
+            {error}
+          </p>
+        )}
       </div>
 
       <footer className="screen__footer">
-        <button type="button" className="primary-button" disabled={processing} onClick={handlePay}>
-          {processing ? (
+        <button
+          type="button"
+          className="primary-button"
+          disabled={placing || !bill || !payment}
+          onClick={placeOrder}
+        >
+          {placing ? (
             <>
-              <span className="spinner" aria-hidden="true" /> Processing…
+              <span className="spinner" aria-hidden="true" /> Placing order…
             </>
-          ) : payment === 'cod' ? (
-            `Place order · ${formatRupees(total)}`
+          ) : !bill ? (
+            'Calculating…'
+          ) : !payment ? (
+            'No payment method available'
           ) : (
-            `Pay ${formatRupees(total)}`
+            `Place order · ${formatRupees(bill.total)}`
           )}
         </button>
       </footer>

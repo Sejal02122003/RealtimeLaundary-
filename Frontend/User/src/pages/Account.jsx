@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useRouter } from '../routes/router.jsx'
 import { useStore } from '../context/store.jsx'
-import { initials } from '../utils/utils.js'
+import { useResource } from '../hooks/useResource.js'
+import { initials, momentOf, orderStatus } from '../utils/utils.js'
 import AddressForm from '../components/AddressForm.jsx'
 import Policies from '../components/Policies.jsx'
 import Sheet from '../components/Sheet.jsx'
@@ -16,14 +17,11 @@ const SHEET_TITLES = {
 
 export default function Account() {
   const { navigate } = useRouter()
-  const { user, notifications, addresses, defaultAddressId, actions } = useStore()
+  const { customer, request, signOut } = useStore()
+  const orders = useResource('/orders')
   const showToast = useToast()
   const [sheet, setSheet] = useState(null)
   const close = () => setSheet(null)
-
-  useEffect(() => {
-    actions.markNotificationsRead()
-  }, [actions])
 
   const menu = [
     { label: 'Order history', onClick: () => navigate('/orders?tab=past') },
@@ -31,33 +29,54 @@ export default function Account() {
     { label: 'Help & policies', onClick: () => setSheet('help') },
   ]
 
+  const makeDefault = async (address) => {
+    if (address.id === customer.defaultAddressId) return
+    try {
+      await request('/me/addresses/default', { method: 'PUT', body: { id: address.id } })
+      showToast(`${address.label} is now your default address`)
+    } catch (err) {
+      showToast(err.message)
+    }
+  }
+
+  const recent = orders.data?.orders.slice(0, 3) ?? []
+
   return (
     <main className="screen">
       <div className="screen__scroll account">
         <header className="profile">
-          <span className="avatar avatar--large">{initials(user.name)}</span>
+          <span className="avatar avatar--large">{initials(customer.name)}</span>
           <div>
-            <h1>{user.name}</h1>
-            <p>{user.phone}</p>
+            <h1>{customer.name}</h1>
+            <p>+91 {customer.phone}</p>
           </div>
           <button type="button" className="outline-button" onClick={() => setSheet('profile')}>
             Edit
           </button>
         </header>
 
-        <div className="section-head">
-          <h2>Notifications</h2>
-        </div>
-        <ul className="card rows">
-          {notifications.slice(0, 3).map((n) => (
-            <li key={n.id}>
-              <div>
-                <h3>{n.title}</h3>
-                <p>{n.detail}</p>
-              </div>
-            </li>
-          ))}
-        </ul>
+        {recent.length > 0 && (
+          <>
+            <div className="section-head">
+              <h2>Recent updates</h2>
+            </div>
+            <ul className="card rows">
+              {recent.map((order) => (
+                <li key={order.code}>
+                  <button type="button" onClick={() => navigate(`/orders/${order.code}`)}>
+                    <div>
+                      <h3>
+                        #{order.code} · {orderStatus(order).label}
+                      </h3>
+                      <p>{momentOf(order.times[order.stage] ?? order.placedAt)}</p>
+                    </div>
+                    <span aria-hidden="true">›</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
 
         <div className="section-head">
           <h2>Saved addresses</h2>
@@ -66,26 +85,20 @@ export default function Account() {
           </button>
         </div>
         <ul className="card rows">
-          {addresses.map((a) => (
+          {customer.addresses.map((a) => (
             <li key={a.id}>
-              <button
-                type="button"
-                onClick={() => {
-                  if (a.id === defaultAddressId) return
-                  actions.setDefaultAddress(a.id)
-                  showToast(`${a.label} is now your default address`)
-                }}
-              >
+              <button type="button" onClick={() => makeDefault(a)}>
                 <div>
                   <h3>
                     {a.label}
-                    {a.id === defaultAddressId && ' · Default'}
+                    {a.id === customer.defaultAddressId && ' · Default'}
                   </h3>
                   <p>{a.line}</p>
                 </div>
               </button>
             </li>
           ))}
+          {customer.addresses.length === 0 && <li>No saved addresses yet.</li>}
         </ul>
 
         <ul className="card rows menu">
@@ -111,13 +124,8 @@ export default function Account() {
         {sheet === 'logout' && (
           <div className="form">
             <p className="form__hint">Do you want to log out?</p>
-            <button
-              type="button"
-              className="primary-button primary-button--danger"
-              onClick={() =>
-                navigate('/', { replace: true, transition: 'back', onUpdate: actions.logout })
-              }
-            >
+            {/* Clearing the session sends the app back to the welcome screen. */}
+            <button type="button" className="primary-button primary-button--danger" onClick={signOut}>
               Log out
             </button>
           </div>
@@ -128,19 +136,18 @@ export default function Account() {
 }
 
 function ProfileForm({ onSaved }) {
-  const { user, actions } = useStore()
-  const [name, setName] = useState(user.name)
-  const [phone, setPhone] = useState(user.phone)
+  const { customer, request } = useStore()
+  const [name, setName] = useState(customer.name)
   const [error, setError] = useState('')
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault()
-    if (!name.trim()) return setError('Enter your name')
-    if (!/^(\+91)?[6-9]\d{9}$/.test(phone.replace(/\s/g, ''))) {
-      return setError('Enter a valid mobile number')
+    try {
+      await request('/me', { method: 'PATCH', body: { name: name.trim() } })
+      onSaved()
+    } catch (err) {
+      setError(err.message)
     }
-    actions.updateProfile({ name: name.trim(), phone: phone.trim() })
-    onSaved()
   }
 
   return (
@@ -149,10 +156,7 @@ function ProfileForm({ onSaved }) {
         Name
         <input autoComplete="name" maxLength={40} value={name} onChange={(e) => setName(e.target.value)} />
       </label>
-      <label>
-        Mobile number
-        <input type="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
-      </label>
+      <p className="form__hint">Your mobile number +91 {customer.phone} is your login.</p>
       {error && (
         <p className="form__error" role="alert">
           {error}

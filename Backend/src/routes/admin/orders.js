@@ -6,6 +6,8 @@ const { Driver } = require('../../models/Driver');
 const orders = require('../../services/orders');
 const { driverStats } = require('../../services/driverStats');
 const { licenceExpiry } = require('../../services/verification');
+const { billView, invoiceView } = require('../../services/invoices');
+const { MAX_TRIP_KM } = require('../../services/distance');
 const { sendUpload } = require('../../utils/sendUpload');
 const { contains, pageLimit, requireId } = require('../../utils/query');
 const { HttpError, text, parseWholeNumber } = require('../../utils/http');
@@ -95,11 +97,23 @@ async function detail(order) {
     pieces: order.pieces,
     instructions: order.instructions,
     paid: order.payment.paid,
+    items: order.items.map(({ name, qty, amount }) => ({ name, qty, amount })),
+    // Orders placed before fees existed have no breakdown beyond subtotal and tax.
+    bill: billView(order),
+    invoiceNumber: order.invoice?.number ?? '',
     refunded: order.refunded,
     refundRequest: order.refundRequest,
     // Which trip a driver can be assigned to now, and the state of the current one.
     leg: orders.legFor(order),
-    openJob: openJob ? { type: openJob.type, status: openJob.status, driverId: openJob.driver } : null,
+    openJob: openJob
+      ? {
+          type: openJob.type,
+          status: openJob.status,
+          driverId: openJob.driver,
+          distanceSource: openJob.distanceSource ?? null,
+          pay: openJob.payBreakdown(),
+        }
+      : null,
     proof: Object.fromEntries(
       ['pickup', 'delivery'].map((type) => [
         type,
@@ -117,6 +131,23 @@ const respond = async (res, code) => res.json({ order: await detail(await findOr
 
 router.get('/:code', (req, res) => respond(res, req.params.code));
 
+router.get('/:code/invoice', async (req, res) => {
+  const order = await findOrder(req.params.code);
+  if (!order.invoice?.number) throw new HttpError(404, 'This order has no tax invoice');
+  res.json({ invoice: invoiceView(order) });
+});
+
+/** The distance the admin typed, or undefined to have it measured. */
+function typedDistance(value) {
+  const raw = String(value ?? '').trim();
+  if (!raw) return undefined;
+  const km = Math.round(Number(raw) * 10) / 10;
+  if (!(km >= 0.1 && km <= MAX_TRIP_KM)) {
+    throw new HttpError(400, `Distance must be between 0.1 and ${MAX_TRIP_KM} km`);
+  }
+  return km;
+}
+
 router.post('/:code/assign', async (req, res) => {
   const order = await findOrder(req.params.code);
   const driver = await Driver.findById(requireId(req.body?.driverId, 'Driver'));
@@ -125,7 +156,7 @@ router.post('/:code/assign', async (req, res) => {
   if (licenceExpiry(driver).expired) {
     throw new HttpError(409, "This driver's licence has expired");
   }
-  await orders.assignDriver(order, driver);
+  await orders.assignDriver(order, driver, { distanceKm: typedDistance(req.body?.distanceKm) });
   await respond(res, order.code);
 });
 

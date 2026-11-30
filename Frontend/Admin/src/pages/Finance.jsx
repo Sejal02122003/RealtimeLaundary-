@@ -4,9 +4,13 @@ import { useAction, useDownload, useResource } from '../hooks/hooks.js'
 import { formatRupees, METHODS, payTo, shortDate, todayKey } from '../utils/utils.js'
 import { ConfirmModal } from '../components/Modal.jsx'
 import { Badge, Chips, LoadState, PageHeader, Stale, Stats, Table } from '../components/ui.jsx'
+import DriverEarnings from '../components/DriverEarnings.jsx'
+import RevenueSummary from '../components/RevenueSummary.jsx'
 
 // Each tab exports the matching report for this month.
 const TABS = {
+  summary: { label: 'Revenue & GST', report: 'gst' },
+  drivers: { label: 'Driver payouts', report: 'earnings' },
   withdrawals: { label: 'Withdrawal requests', report: 'payouts' },
   payments: { label: 'Payments & COD', report: 'payments' },
   ledger: { label: 'Commission ledger', report: 'mlm' },
@@ -18,7 +22,7 @@ const capital = (word) => word[0].toUpperCase() + word.slice(1)
 
 export default function Finance() {
   const { query, navigate } = useRouter()
-  const tab = TABS[query.get('tab')] ? query.get('tab') : 'withdrawals'
+  const tab = TABS[query.get('tab')] ? query.get('tab') : 'summary'
   const { data, error, reload } = useResource('/finance', { interval: 15_000 })
   const download = useDownload()
 
@@ -53,6 +57,8 @@ export default function Finance() {
         onChange={(id) => navigate(`/finance?tab=${id}`, { replace: true })}
       />
 
+      {tab === 'summary' && <RevenueSummary />}
+      {tab === 'drivers' && <DriverEarnings />}
       {tab === 'withdrawals' && <Withdrawals rows={data.withdrawals} onChange={reload} />}
       {tab === 'payments' && <Payments data={data} onChange={reload} />}
       {tab === 'ledger' && <Ledger rows={data.commissions} />}

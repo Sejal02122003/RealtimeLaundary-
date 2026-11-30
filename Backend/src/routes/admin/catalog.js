@@ -33,7 +33,6 @@ async function catalog() {
     slots: settings.slots.map(({ id, label, open }) => ({ id, label, open })),
     rules: {
       minOrder: settings.orderRules.minOrder,
-      taxRate: settings.orderRules.taxRate,
       codEnabled: settings.orderRules.codEnabled,
     },
     offers: offers.map((o) => ({
@@ -91,7 +90,6 @@ router.patch('/rules', async (req, res) => {
   const settings = await getSettings();
   settings.orderRules = {
     minOrder: parseWholeNumber(req.body?.minOrder, { label: 'Minimum order value', min: 0, max: 100000 }),
-    taxRate: parseWholeNumber(req.body?.taxRate, { label: 'Tax rate', min: 0, max: 50 }),
     codEnabled: boolean(req.body?.codEnabled),
   };
   await settings.save();

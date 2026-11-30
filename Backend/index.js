@@ -1,4 +1,5 @@
-require('dotenv').config();
+// .env.local is not committed, so private keys go there. Its values win.
+require('dotenv').config({ path: ['.env.local', '.env'] });
 
 const express = require('express');
 const cors = require('cors');
@@ -25,6 +26,7 @@ app.get('/api/health', (_req, res) => {
 
 app.use('/api/driver', driverRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/customer', require('./src/routes/customer'));
 app.use('/api/banners', require('./src/routes/banners'));
 app.use(notFound);
 app.use(errorHandler);

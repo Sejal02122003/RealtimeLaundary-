@@ -4,41 +4,48 @@ import { formatRupees } from '../utils/utils.js'
 import Sheet from './Sheet.jsx'
 import { useToast } from './Toast.jsx'
 
-const MINIMUM = 100
-
-export default function WithdrawSheet({ open, onClose }) {
+export default function WithdrawSheet({ open, wallet, onDone, onClose }) {
   return (
     <Sheet open={open} title="Withdraw money" onClose={onClose}>
-      <WithdrawForm onClose={onClose} />
+      <WithdrawForm wallet={wallet} onDone={onDone} onClose={onClose} />
     </Sheet>
   )
 }
 
-function WithdrawForm({ onClose }) {
-  const { wallet, actions } = useStore()
+function WithdrawForm({ wallet, onDone, onClose }) {
+  const { request } = useStore()
   const showToast = useToast()
   const [amount, setAmount] = useState('')
   const [upi, setUpi] = useState('')
   const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault()
     const value = Number(amount)
-    if (!Number.isInteger(value) || value < MINIMUM) {
-      return setError(`Enter at least ${formatRupees(MINIMUM)}`)
+    if (!Number.isInteger(value) || value < wallet.minWithdrawal) {
+      return setError(`Enter at least ${formatRupees(wallet.minWithdrawal)}`)
     }
-    if (value > wallet.balance) return setError('Amount is more than your balance')
-    if (!/^[\w.-]{2,}@[a-zA-Z]{2,}$/.test(upi.trim())) {
-      return setError('Enter a valid UPI ID, like name@bank')
+    if (value > wallet.withdrawable) return setError('Amount is more than you can withdraw')
+
+    setBusy(true)
+    try {
+      await request('/wallet/withdrawals', { method: 'POST', body: { amount: value, upi: upi.trim() } })
+      showToast(`Withdrawal of ${formatRupees(value)} requested`)
+      onDone()
+      onClose()
+    } catch (err) {
+      setError(err.message)
+      setBusy(false)
     }
-    actions.withdraw(value, upi.trim())
-    showToast(`Withdrawal of ${formatRupees(value)} requested`)
-    onClose()
+    return undefined
   }
 
   return (
     <form className="form" onSubmit={handleSubmit} noValidate>
-      <p className="form__hint">Available: {formatRupees(wallet.balance)}</p>
+      <p className="form__hint">
+        You can withdraw up to {formatRupees(wallet.withdrawable)}. Requests are paid after approval.
+      </p>
       <label>
         Amount (₹)
         <input
@@ -68,7 +75,7 @@ function WithdrawForm({ onClose }) {
           {error}
         </p>
       )}
-      <button type="submit" className="primary-button">
+      <button type="submit" className="primary-button" disabled={busy}>
         Request withdrawal
       </button>
     </form>

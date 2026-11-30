@@ -13,9 +13,11 @@ const hasMoved = (a, b) =>
 
 /**
  * A map with a fixed pin in its centre. Moving the map (by dragging, searching or
- * using the device location) calls onPick with the spot and its address.
+ * using the device location) calls onPick with the spot and its address. The map
+ * opens on `initial` if given.
  */
-export default function LocationPicker({ onPick }) {
+export default function LocationPicker({ onPick, initial }) {
+  const start = useRef(initial ?? DEFAULT_CENTER)
   const canvas = useRef(null)
   const map = useRef(null)
   const onPickRef = useRef(onPick)
@@ -46,10 +48,10 @@ export default function LocationPicker({ onPick }) {
       if (cancelled) return
 
       const geocoder = new Geocoder()
-      let picked = DEFAULT_CENTER
+      let picked = start.current
 
       map.current = new Map(canvas.current, {
-        center: DEFAULT_CENTER,
+        center: picked,
         zoom: 15,
         disableDefaultUI: true,
         zoomControl: true,

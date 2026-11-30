@@ -35,6 +35,10 @@ Open http://localhost:5173/driver/.
 
 Run `npm run seed:demo` again to reset the demo data. It replaces demo records only.
 
+## Pay
+
+Trip fees and commission are set by the admin. A trip pays a rate per kilometre, measured one way between the shop and the customer. Each request shows what the driver will receive, and *History* shows fees, commission, GST, the amount waiting to be paid and past payments. Payments are made outside the app and recorded by the admin.
+
 ## Identity verification
 
 | Step | What the driver gives |
@@ -86,5 +90,5 @@ All routes are under `/api/driver`. Everything except `auth/otp`, `auth/login` a
 - Connect an SMS provider in `Backend/src/utils/otp.js`. Without one, logins fail unless demo mode is on.
 - Move uploads to durable, encrypted storage; identity documents are saved as plain files on the server's disk.
 - Publish a privacy notice and decide how long documents are kept.
-- Connect the customer app so real orders arrive. Jobs are created when an admin assigns an order to a driver.
+- Jobs are created when an admin assigns an order to a driver.
 - Set `VITE_API_URL` to the backend's address when building the app.

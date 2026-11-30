@@ -3,6 +3,8 @@ import { useAction, useResource } from '../hooks/hooks.js'
 import { formatRupees, METHODS, plural, STAGES } from '../utils/utils.js'
 import FileViewer, { useProtectedFile } from './FileViewer.jsx'
 import { ConfirmModal, FormModal } from './Modal.jsx'
+import Bill from './Bill.jsx'
+import InvoiceModal from './InvoiceModal.jsx'
 import { LoadState } from './ui.jsx'
 
 /** Details and actions for the order selected in the list. */
@@ -10,6 +12,7 @@ export default function OrderPanel({ code, onChange }) {
   const { data, error, reload, replace } = useResource(`/orders/${code}`, { interval: 15_000 })
   const [run, busy] = useAction()
   const [driverId, setDriverId] = useState('')
+  const [km, setKm] = useState('')
   const [dialog, setDialog] = useState(null)
   const [photo, setPhoto] = useState(null)
 
@@ -34,6 +37,7 @@ export default function OrderPanel({ code, onChange }) {
     const result = await run(`/orders/${code}/${action}`, { body, message })
     setDialog(null)
     if (result) {
+      setKm('')
       replace(result)
       onChange()
     } else {
@@ -77,6 +81,31 @@ export default function OrderPanel({ code, onChange }) {
         </div>
       </dl>
 
+      <div className="panel__bill">
+        {order.items.length > 0 && (
+          <ul className="panel__items">
+            {order.items.map((item) => (
+              <li key={item.name}>
+                <span>
+                  {item.name} × {item.qty}
+                </span>
+                <span>{formatRupees(item.amount)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <Bill bill={order.bill} />
+        {order.invoiceNumber && (
+          <button
+            type="button"
+            className="button button--soft button--block"
+            onClick={() => setDialog('invoice')}
+          >
+            Invoice {order.invoiceNumber}
+          </button>
+        )}
+      </div>
+
       {order.refundRequest && (
         <div className="notice">
           <strong>Refund requested</strong>
@@ -107,15 +136,32 @@ export default function OrderPanel({ code, onChange }) {
           ))}
         </select>
       </label>
+      {order.leg && (
+        <label className="field">
+          Trip distance in km (optional)
+          <input
+            type="number"
+            min={0.1}
+            max={100}
+            step="0.1"
+            inputMode="decimal"
+            placeholder="Measured automatically"
+            value={km}
+            onChange={(e) => setKm(e.target.value)}
+          />
+        </label>
+      )}
       <button
         type="button"
         className="button button--blue button--block"
-        disabled={busy || !order.leg || !chosen || chosen === order.openJob?.driverId}
-        onClick={() => act('assign', { driverId: chosen }, 'Driver assigned')}
+        // The same driver can be sent the trip again with a corrected distance.
+        disabled={busy || !order.leg || !chosen || (chosen === order.openJob?.driverId && !km)}
+        onClick={() => act('assign', { driverId: chosen, distanceKm: km }, 'Driver assigned')}
       >
         Assign and notify driver
       </button>
       {assignHint && <p className="hint">{assignHint}</p>}
+      {order.openJob && <TripPay job={order.openJob} />}
 
       <label className="field">
         Update status
@@ -213,8 +259,28 @@ export default function OrderPanel({ code, onChange }) {
           onClose={() => setDialog(null)}
         />
       )}
+      {dialog === 'invoice' && <InvoiceModal code={order.code} onClose={() => setDialog(null)} />}
       {photo && <FileViewer {...photo} onClose={() => setPhoto(null)} />}
     </aside>
+  )
+}
+
+const DISTANCE_SOURCES = {
+  road: 'Google road distance',
+  estimate: 'estimate',
+  admin: 'entered by admin',
+}
+
+/** What the current trip pays, and the distance behind it. */
+function TripPay({ job }) {
+  const { pay, distanceSource } = job
+
+  return (
+    <p className="hint">
+      {pay.distanceKm !== null &&
+        `Distance ${pay.distanceKm} km${distanceSource ? ` (${DISTANCE_SOURCES[distanceSource]})` : ''} · `}
+      Trip fee {formatRupees(pay.gross)} · Driver receives {formatRupees(pay.net)}
+    </p>
   )
 }
 

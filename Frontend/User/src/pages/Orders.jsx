@@ -1,12 +1,13 @@
 import { useRouter } from '../routes/router.jsx'
-import { useStore } from '../context/store.jsx'
-import { countPieces, formatRupees, orderStatus, serviceName, shortDate } from '../utils/utils.js'
+import { useResource } from '../hooks/useResource.js'
+import { dayOf, formatRupees, orderStatus } from '../utils/utils.js'
+import LoadState from '../components/LoadState.jsx'
 
 export default function Orders() {
   const { query, navigate } = useRouter()
-  const { orders } = useStore()
+  const { data, error, reload } = useResource('/orders', { interval: 15_000 })
   const tab = query.get('tab') === 'past' ? 'past' : 'active'
-  const visible = orders.filter((o) => (o.status === 'active') === (tab === 'active'))
+  const visible = data?.orders.filter((o) => (o.status === 'active') === (tab === 'active'))
 
   return (
     <main className="screen">
@@ -31,36 +32,39 @@ export default function Orders() {
           ))}
         </div>
 
-        <ul className="order-list" key={tab}>
-          {visible.map((order) => {
-            const status = orderStatus(order)
-            const count = countPieces(order.lines)
-            return (
-              <li key={order.id} className="card order-card">
-                <div>
-                  <h2>#{order.id}</h2>
-                  <span className={`badge badge--${status.tone}`}>{status.label}</span>
-                </div>
-                <p>
-                  {serviceName(order.lines)} · {count} {count === 1 ? 'item' : 'items'} ·{' '}
-                  {shortDate(order.date)}
-                </p>
-                <div>
-                  <strong>{formatRupees(order.total)}</strong>
-                  <button
-                    type="button"
-                    className="soft-button"
-                    onClick={() => navigate(`/orders/${order.id}`)}
-                  >
-                    {order.status === 'active' ? 'Track order' : 'View details'}
-                  </button>
-                </div>
-              </li>
-            )
-          })}
-        </ul>
+        {!visible ? (
+          <LoadState error={error} onRetry={reload} />
+        ) : (
+          <ul className="order-list" key={tab}>
+            {visible.map((order) => {
+              const status = orderStatus(order)
+              return (
+                <li key={order.code} className="card order-card">
+                  <div>
+                    <h2>#{order.code}</h2>
+                    <span className={`badge badge--${status.tone}`}>{status.label}</span>
+                  </div>
+                  <p>
+                    {order.service} · {order.pieces} {order.pieces === 1 ? 'item' : 'items'} ·{' '}
+                    {dayOf(order.placedAt)}
+                  </p>
+                  <div>
+                    <strong>{formatRupees(order.bill.total)}</strong>
+                    <button
+                      type="button"
+                      className="soft-button"
+                      onClick={() => navigate(`/orders/${order.code}`)}
+                    >
+                      {order.status === 'active' ? 'Track order' : 'View details'}
+                    </button>
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        )}
 
-        {visible.length === 0 && (
+        {visible?.length === 0 && (
           <div className="empty">
             <p>No {tab} orders yet.</p>
             <button type="button" className="soft-button" onClick={() => navigate('/items')}>

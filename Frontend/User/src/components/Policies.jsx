@@ -4,6 +4,11 @@ export default function Policies() {
     <div className="policies">
       <h3>Pickup and delivery</h3>
       <p>Delivery is estimated 2 days after pickup, in the same time slot.</p>
+      <h3>Prices, fees and GST</h3>
+      <p>
+        Platform fee, delivery fee and GST, where they apply, are shown on the bill before you place
+        an order.
+      </p>
       <h3>Cancellation and refunds</h3>
       <p>
         You can cancel before pickup. Prepaid amounts return to your wallet. After pickup, send a
