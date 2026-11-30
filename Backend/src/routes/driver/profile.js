@@ -135,6 +135,39 @@ router.patch('/online', requireApproved, async (req, res) => {
   respond(req, res);
 });
 
+/** Saves the driver's auto-fetched current location on their account (even while offline or pending). */
+router.post('/current-location', async (req, res) => {
+  const point = readPoint(req.body?.location ?? req.body);
+  const address = text(req.body?.address).slice(0, 200);
+  const area = text(req.body?.area).slice(0, 60);
+  const city = text(req.body?.city).slice(0, 60);
+  const pincode = text(req.body?.pincode).slice(0, 10);
+
+  const zones = await activeZones();
+  const { zone } = placeIn(zones, point);
+  const now = new Date();
+
+  req.driver.currentLocation = {
+    ...point,
+    address,
+    area,
+    city,
+    pincode,
+    zone: zone?.name ?? '',
+    at: now,
+  };
+  if (req.driver.status === 'approved' && req.driver.online) {
+    req.driver.location = { ...point, at: now };
+  }
+  await req.driver.save();
+
+  res.json({
+    driver: req.driver.toClient(),
+    inUse: zones.length > 0,
+    zone: zone?.name ?? null,
+  });
+});
+
 /** The live position, sent every few seconds while online. */
 router.post('/location', requireApproved, async (req, res) => {
   if (!req.driver.online) throw new HttpError(409, 'Go online to share your location');

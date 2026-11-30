@@ -1873,3 +1873,33 @@
   font-size: 32px;
   font-weight: 800;
 }
+
+.current-loc-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 14px;
+  padding: 14px 16px;
+}
+
+.current-loc-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.current-loc-card__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--blue);
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.current-loc-card__line {
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.4;
+}

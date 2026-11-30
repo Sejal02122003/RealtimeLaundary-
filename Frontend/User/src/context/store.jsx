@@ -1,5 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api/client.js'
+import { describePosition, getPosition } from '../api/geo.js'
 import { useLiveShare } from '../hooks/useLiveShare.js'
 
 const TOKEN_KEY = 'freshfold-customer-token'
@@ -48,6 +49,7 @@ function savedBooking() {
 }
 
 const SIGNED_OUT = { customer: null, catalog: null, error: null }
+const INITIAL_LOCATION = { status: 'idle', error: '', zone: null, outside: false, updatedAt: null }
 
 export function StoreProvider({ children }) {
   const [token, setToken] = useState(() => read(TOKEN_KEY))
@@ -55,8 +57,11 @@ export function StoreProvider({ children }) {
   const [pending, setPending] = useState(null)
   const [booking, setBookingState] = useState(savedBooking)
   const [account, setAccount] = useState(SIGNED_OUT)
+  const [locationState, setLocationState] = useState(INITIAL_LOCATION)
   // The order whose driver is being sent this phone's position.
   const [sharing, setSharing] = useState(null)
+  const autoLocatedRef = useRef(false)
+  const locatingRef = useRef(false)
 
   useEffect(() => {
     write(BOOKING_KEY, JSON.stringify(booking))
@@ -67,6 +72,8 @@ export function StoreProvider({ children }) {
     setToken(null)
     setAccount(SIGNED_OUT)
     setBookingState(EMPTY_BOOKING)
+    setLocationState(INITIAL_LOCATION)
+    autoLocatedRef.current = false
     setSharing(null)
   }, [])
 
@@ -100,6 +107,46 @@ export function StoreProvider({ children }) {
     if (token) reload()
   }, [token, reload])
 
+  const refreshLocation = useCallback(async () => {
+    if (!token || locatingRef.current) return null
+    locatingRef.current = true
+    setLocationState((s) => ({ ...s, status: 'detecting', error: '' }))
+    try {
+      const location = await getPosition()
+      const fields = await describePosition(location)
+      const saved = await request('/me/addresses/current', {
+        method: 'POST',
+        body: { line: fields.line, area: fields.area, location },
+      })
+      const catalog = await request('/catalog')
+      setAccount((a) => ({ ...a, catalog }))
+      setLocationState({
+        status: 'ready',
+        error: '',
+        zone: saved.zone ?? null,
+        outside: Boolean(saved.outside),
+        updatedAt: Date.now(),
+      })
+      return saved
+    } catch (err) {
+      setLocationState((s) => ({
+        ...s,
+        status: 'error',
+        error: err.message,
+      }))
+      return null
+    } finally {
+      locatingRef.current = false
+    }
+  }, [token, request])
+
+  // Auto-fetch the customer's current location once their account loads.
+  useEffect(() => {
+    if (!token || !account.customer || autoLocatedRef.current) return
+    autoLocatedRef.current = true
+    refreshLocation()
+  }, [token, account.customer, refreshLocation])
+
   const sendPosition = useCallback(
     async (position) => {
       try {
@@ -130,8 +177,9 @@ export function StoreProvider({ children }) {
           return { ...b, cart }
         }),
       clearBooking: () => setBookingState(EMPTY_BOOKING),
+      refreshLocation,
     }),
-    [],
+    [refreshLocation],
   )
 
   const signOut = useCallback(async () => {
@@ -145,6 +193,7 @@ export function StoreProvider({ children }) {
       token,
       pending,
       booking,
+      locationState,
       sharing,
       shareStatus,
       ...account,
@@ -153,7 +202,7 @@ export function StoreProvider({ children }) {
       signOut,
       actions,
     }),
-    [token, pending, booking, sharing, shareStatus, account, request, reload, signOut, actions],
+    [token, pending, booking, locationState, sharing, shareStatus, account, request, reload, signOut, actions],
   )
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>

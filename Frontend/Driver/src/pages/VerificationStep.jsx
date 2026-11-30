@@ -1,11 +1,13 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Redirect, useRouter } from '../routes/router.jsx'
+import { describePosition, getPosition } from '../../../User/src/api/geo.js'
 import { useSession } from '../context/session.jsx'
 import { useResource } from '../hooks/useResource.js'
 import { dayKey } from '../utils/utils.js'
 import { ID_TYPES, STEPS, VEHICLE_TYPES, fullDate } from '../utils/verification.js'
 import DocumentPhoto from '../components/DocumentPhoto.jsx'
 import Header from '../components/Header.jsx'
+import Icon from '../components/Icon.jsx'
 import LoadState from '../components/LoadState.jsx'
 import { useToast } from '../components/Toast.jsx'
 
@@ -97,6 +99,8 @@ const Locked = () => <p className="step-form__locked">These details are locked a
 function PersonalForm({ driver }) {
   const { personal } = driver
   const { save, busy, error, setError } = useSave()
+  const [locating, setLocating] = useState(false)
+  const autoTriedRef = useRef(false)
   const [values, setValues] = useState(() => ({
     dob: personal.dob,
     address: personal.address,
@@ -104,6 +108,36 @@ function PersonalForm({ driver }) {
     pincode: personal.pincode,
     emergencyPhone: personal.emergencyPhone,
   }))
+
+  const detectAddress = useCallback(
+    async ({ silent = false } = {}) => {
+      if (!personal.editable) return
+      setLocating(true)
+      if (!silent) setError('')
+      try {
+        const pos = await getPosition()
+        const fields = await describePosition(pos)
+        setValues((v) => ({
+          ...v,
+          address: silent && v.address.trim() ? v.address : fields.line,
+          city: silent && v.city.trim() ? v.city : fields.city || fields.area,
+          pincode: silent && v.pincode.trim() ? v.pincode : fields.pincode || v.pincode,
+        }))
+      } catch (err) {
+        if (!silent) setError(err.message)
+      } finally {
+        setLocating(false)
+      }
+    },
+    [personal.editable, setError],
+  )
+
+  useEffect(() => {
+    if (!personal.editable || autoTriedRef.current) return
+    if (personal.address || personal.city || personal.pincode) return
+    autoTriedRef.current = true
+    detectAddress({ silent: true })
+  }, [personal.editable, personal.address, personal.city, personal.pincode, detectAddress])
 
   const field = (name) => ({
     value: values[name],
@@ -122,6 +156,17 @@ function PersonalForm({ driver }) {
       onSubmit={() => save('/me/personal', { method: 'PUT', body: values })}
     >
       {!personal.editable && <Locked />}
+      {personal.editable && (
+        <button
+          type="button"
+          className="button button--soft"
+          disabled={locating || busy}
+          onClick={() => detectAddress({ silent: false })}
+        >
+          <Icon name="pin" size={18} />
+          {locating ? 'Detecting current location…' : 'Use my current location'}
+        </button>
+      )}
       <label className="field">
         Full name
         <input value={driver.name} disabled />

@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from '../routes/router.jsx'
 import { useStore } from '../context/store.jsx'
 import { useResource } from '../hooks/useResource.js'
 import { initials, momentOf, orderStatus } from '../utils/utils.js'
 import AddressForm from '../components/AddressForm.jsx'
+import Icon from '../components/Icon.jsx'
 import Policies from '../components/Policies.jsx'
 import Sheet from '../components/Sheet.jsx'
 import { useToast } from '../components/Toast.jsx'
@@ -17,11 +18,15 @@ const SHEET_TITLES = {
 
 export default function Account() {
   const { navigate } = useRouter()
-  const { customer, catalog, request, signOut } = useStore()
+  const { customer, catalog, locationState, actions, request, signOut } = useStore()
   const orders = useResource('/orders')
   const showToast = useToast()
   const [sheet, setSheet] = useState(null)
   const close = () => setSheet(null)
+
+  useEffect(() => {
+    if (locationState.status === 'idle') actions.refreshLocation()
+  }, [locationState.status, actions])
 
   const menu = [
     { label: 'Offers & coupons', onClick: () => navigate('/offers') },
@@ -55,6 +60,48 @@ export default function Account() {
             Edit
           </button>
         </header>
+
+        <section className="card current-loc-card" aria-label="Current location">
+          <div className="current-loc-card__head">
+            <span className="current-loc-card__title">
+              <Icon name="pin" size={18} /> Current location
+            </span>
+            <button
+              type="button"
+              className="text-button"
+              disabled={locationState.status === 'detecting'}
+              onClick={() => actions.refreshLocation()}
+            >
+              {locationState.status === 'detecting' ? 'Detecting…' : 'Refresh'}
+            </button>
+          </div>
+          {customer.currentLocation ? (
+            <>
+              <p className="current-loc-card__line">{customer.currentLocation.line}</p>
+              <p className="muted">
+                {[
+                  customer.currentLocation.area,
+                  locationState.zone && `Zone: ${locationState.zone}`,
+                  locationState.outside && 'Outside service areas',
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </p>
+              <p className="muted">
+                GPS: {customer.currentLocation.lat.toFixed(5)}, {customer.currentLocation.lng.toFixed(5)}
+              </p>
+            </>
+          ) : (
+            <p className="muted">
+              {locationState.status === 'detecting'
+                ? 'Fetching your current GPS location…'
+                : locationState.error || 'Location not detected yet.'}
+            </p>
+          )}
+          {customer.currentLocation && locationState.status === 'error' && locationState.error && (
+            <p className="form__error">{locationState.error}</p>
+          )}
+        </section>
 
         {recent.length > 0 && (
           <>

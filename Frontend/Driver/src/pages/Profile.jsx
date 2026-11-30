@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { Link } from '../routes/router.jsx'
 import { useSession } from '../context/session.jsx'
 import { useDriverLocation } from '../context/location.jsx'
@@ -28,13 +29,19 @@ export default function Profile() {
 
 function ProfileDetails({ driver }) {
   const { signOut } = useSession()
-  const { reply } = useDriverLocation()
+  const { reply, accountLocation, refreshAccountLocation } = useDriverLocation()
   const { vehicle, personal, licence } = driver
   const alerts = driver.status === 'approved' ? approvedAlerts(driver) : []
   const status = STATE_TEXT[driver.verification.state]
+  const currentLoc = driver.currentLocation
+  const activeZone = reply?.zone || accountLocation.zone || currentLoc?.zone || ''
+
+  useEffect(() => {
+    if (accountLocation.status === 'idle') refreshAccountLocation()
+  }, [accountLocation.status, refreshAccountLocation])
 
   const rows = [
-    ['Current zone', reply?.zone],
+    ['Current zone', activeZone],
     ['Vehicle', VEHICLE_TYPES.find((v) => v.id === vehicle.type)?.label],
     ['Number plate', vehicle.plate],
     ['Licence valid until', licence.expiresOn && fullDate(licence.expiresOn)],
@@ -69,6 +76,52 @@ function ProfileDetails({ driver }) {
         </span>
         <Icon name="chevron" size={16} strokeWidth={2.4} />
       </Link>
+
+      <section className="card current-loc-card" aria-label="Current location">
+        <div className="current-loc-card__head">
+          <span className="current-loc-card__title">
+            <Icon name="pin" size={18} /> Current location
+          </span>
+          <button
+            type="button"
+            className="text-button"
+            disabled={accountLocation.status === 'detecting'}
+            onClick={refreshAccountLocation}
+          >
+            {accountLocation.status === 'detecting' ? 'Detecting…' : 'Refresh'}
+          </button>
+        </div>
+        {currentLoc ? (
+          <>
+            {currentLoc.address && <p className="current-loc-card__line">{currentLoc.address}</p>}
+            <p className="current-loc-card__meta">
+              {[
+                currentLoc.area,
+                currentLoc.city,
+                activeZone
+                  ? `Zone: ${activeZone}`
+                  : accountLocation.inUse
+                    ? 'Outside service zones'
+                    : null,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
+            <p className="current-loc-card__meta">
+              GPS: {currentLoc.lat.toFixed(5)}, {currentLoc.lng.toFixed(5)}
+            </p>
+          </>
+        ) : (
+          <p className="current-loc-card__meta">
+            {accountLocation.status === 'detecting'
+              ? 'Fetching your current GPS location…'
+              : accountLocation.error || 'Location not detected yet.'}
+          </p>
+        )}
+        {currentLoc && accountLocation.status === 'error' && accountLocation.error && (
+          <p className="form-error">{accountLocation.error}</p>
+        )}
+      </section>
 
       <h2 className="section-title">Details</h2>
       <dl className="card details">

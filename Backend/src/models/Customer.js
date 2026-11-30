@@ -16,6 +16,13 @@ const customerSchema = new mongoose.Schema({
   sponsor: { type: mongoose.Schema.Types.ObjectId, ref: 'Customer', default: null, index: true },
   status: { type: String, enum: ['active', 'blocked'], default: 'active' },
   walletBalance: { type: Number, default: 0 },
+  currentLocation: {
+    type: new mongoose.Schema(
+      { lat: Number, lng: Number, accuracy: Number, line: String, area: String, at: Date },
+      { _id: false },
+    ),
+    default: undefined,
+  },
   joinedAt: { type: Date, required: true, index: true },
   checkoutLockAt: { type: Date, default: null },
   demo: Boolean,

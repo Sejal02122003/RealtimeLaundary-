@@ -41,6 +41,8 @@ export async function describePosition(location) {
   return {
     line: line.slice(0, LINE_MAX_LENGTH),
     area: (fields?.area || 'Current location').slice(0, AREA_MAX_LENGTH),
+    city: (fields?.city || '').slice(0, 60),
+    pincode: (fields?.pincode || '').slice(0, 10),
   }
 }
 

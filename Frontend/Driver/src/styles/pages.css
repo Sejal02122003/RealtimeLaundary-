@@ -1411,3 +1411,52 @@ label.capture {
   font-size: 13px;
   font-weight: 700;
 }
+
+.current-loc-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 14px;
+  padding: 14px 16px;
+}
+
+.current-loc-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.current-loc-card__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--blue);
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.current-loc-card__line {
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.current-loc-card__meta {
+  color: var(--subtle);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.text-button {
+  background: none;
+  border: 0;
+  color: var(--blue);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.button--soft {
+  background: var(--blue-soft);
+  color: var(--blue);
+}

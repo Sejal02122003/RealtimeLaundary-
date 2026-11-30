@@ -71,6 +71,24 @@ const driverSchema = new mongoose.Schema(
       ),
       default: undefined,
     },
+    // Last auto-fetched account location (kept even when offline or awaiting approval).
+    currentLocation: {
+      type: new mongoose.Schema(
+        {
+          lat: Number,
+          lng: Number,
+          accuracy: Number,
+          address: String,
+          area: String,
+          city: String,
+          pincode: String,
+          zone: String,
+          at: Date,
+        },
+        { _id: false },
+      ),
+      default: undefined,
+    },
   },
   { timestamps: true },
 );
@@ -84,6 +102,19 @@ driverSchema.methods.toClient = function toClient() {
     status: this.status,
     online: this.online,
     vehicle: { type: this.vehicle.type, plate: this.vehicle.plate },
+    currentLocation:
+      this.currentLocation?.lat === undefined
+        ? null
+        : {
+            lat: this.currentLocation.lat,
+            lng: this.currentLocation.lng,
+            address: this.currentLocation.address ?? '',
+            area: this.currentLocation.area ?? '',
+            city: this.currentLocation.city ?? '',
+            pincode: this.currentLocation.pincode ?? '',
+            zone: this.currentLocation.zone ?? '',
+            at: this.currentLocation.at ?? null,
+          },
     ...view(this),
   };
 };

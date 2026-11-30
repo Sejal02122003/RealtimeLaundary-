@@ -2,6 +2,7 @@ const express = require('express');
 const mongoose = require('mongoose');
 const { HttpError, text } = require('../../utils/http');
 const { readPoint } = require('../../services/location');
+const { activeZones, placeIn } = require('../../services/zones');
 
 const MAX_ADDRESSES = 10;
 // The one address that follows the customer's phone.
@@ -21,6 +22,16 @@ const view = (customer) => ({
     location: location?.lat === undefined ? null : { lat: location.lat, lng: location.lng },
   })),
   defaultAddressId: String(customer.defaultAddress ?? customer.addresses[0]?._id ?? ''),
+  currentLocation:
+    customer.currentLocation?.lat === undefined
+      ? null
+      : {
+          lat: customer.currentLocation.lat,
+          lng: customer.currentLocation.lng,
+          line: customer.currentLocation.line ?? '',
+          area: customer.currentLocation.area ?? '',
+          at: customer.currentLocation.at ?? null,
+        },
 });
 
 const respond = (req, res) => res.json({ customer: view(req.customer) });
@@ -58,23 +69,36 @@ router.post('/addresses', async (req, res) => {
   respond(req, res);
 });
 
-/** Saves where the customer is now as their "Current location" address. */
+/** Saves where the customer is now on their account and as their "Current location" address. */
 router.post('/addresses/current', async (req, res) => {
-  const { lat, lng } = readPoint(req.body?.location);
+  const point = readPoint(req.body?.location);
   const line = field(req.body?.line, 'address', 200);
   const area = field(req.body?.area, 'area', 30);
   const { addresses } = req.customer;
+
+  req.customer.currentLocation = { ...point, line, area, at: new Date() };
+
   let address = addresses.find((a) => a.label === CURRENT_LABEL);
-  if (!address) {
-    if (addresses.length >= MAX_ADDRESSES) {
-      throw new HttpError(409, `You can save up to ${MAX_ADDRESSES} addresses`);
-    }
+  if (!address && addresses.length < MAX_ADDRESSES) {
     address = addresses.create({ label: CURRENT_LABEL, line, area });
     addresses.push(address);
   }
-  address.set({ line, area, location: { lat, lng } });
+  if (address) {
+    address.set({ line, area, location: { lat: point.lat, lng: point.lng } });
+    if (!req.customer.defaultAddress) req.customer.defaultAddress = address._id;
+  }
+
+  const zones = await activeZones();
+  const { zone, outside } = placeIn(zones, point);
+
   await req.customer.save();
-  res.json({ customer: view(req.customer), addressId: address.id });
+  res.json({
+    customer: view(req.customer),
+    addressId: address?.id ?? null,
+    inUse: zones.length > 0,
+    zone: zone?.name ?? null,
+    outside,
+  });
 });
 
 router.put('/addresses/default', async (req, res) => {

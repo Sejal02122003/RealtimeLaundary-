@@ -31,20 +31,26 @@ export async function importLibrary(name) {
 
 const PLUS_CODE = /^[A-Z0-9]{4,8}\+[A-Z0-9]{2,3}\b/
 const AREA_TYPES = ['sublocality_level_1', 'sublocality', 'neighborhood', 'locality']
+const CITY_TYPES = ['locality', 'administrative_area_level_2']
 
-/** Turns geocoder results into the "line" and "area" fields of a saved address. */
+/** Turns geocoder results into the "line", "area", "city" and "pincode" fields of a saved address. */
 export function toAddressFields(results) {
   const result = results.find((r) => !r.types.includes('plus_code')) ?? results[0]
   if (!result) return null
 
-  const area = AREA_TYPES.map((type) =>
-    result.address_components.find((c) => c.types.includes(type)),
-  ).find(Boolean)?.long_name
+  const findComponent = (types) =>
+    types
+      .map((type) => result.address_components.find((c) => c.types.includes(type)))
+      .find(Boolean)?.long_name
+
+  const area = findComponent(AREA_TYPES)
+  const city = findComponent(CITY_TYPES)
+  const pincode = findComponent(['postal_code'])
 
   const line = result.formatted_address
     .split(', ')
     .filter((part) => part !== 'India' && !PLUS_CODE.test(part))
     .join(', ')
 
-  return { line, area: area ?? '' }
+  return { line, area: area ?? '', city: city ?? '', pincode: pincode ?? '' }
 }
