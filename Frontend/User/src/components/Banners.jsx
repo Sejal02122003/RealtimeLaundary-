@@ -1,42 +1,41 @@
 import { useEffect, useRef, useState } from 'react'
-import { OFFER, formatRupees, getItem } from '../utils/utils.js'
+import { fetchBanners } from '../api/banners.js'
 import Icon from './Icon.jsx'
 
 const INTERVAL_MS = 4500
 
-const price = (id) => formatRupees(getItem(id).price)
+const ICONS = {
+  'wash-iron': 'washer',
+  'by-weight': 'washer',
+  'dry-clean': 'hanger',
+  ironing: 'iron',
+  packages: 'star',
+  premium: 'star',
+}
 
-const BANNERS = [
-  {
-    id: 'offer',
-    tag: `Code ${OFFER.code}`,
-    title: `${formatRupees(OFFER.amount)} off your laundry`,
-    note: `On orders of ${formatRupees(OFFER.minimum)} or more`,
-    icon: 'washer',
-    category: 'wash-iron',
-  },
-  {
-    id: 'dry-clean',
-    tag: 'Dry clean',
-    title: 'Gentle care for silk and wool',
-    note: `Sweaters from ${price('sweater')}`,
-    icon: 'hanger',
-    category: 'dry-clean',
-  },
-  {
-    id: 'family-pack',
-    tag: 'Value pack',
-    title: `Family pack at ${price('family-pack')}`,
-    note: getItem('family-pack').description,
-    icon: 'star',
-    category: 'packages',
-  },
-]
+// Kept so that returning to the home screen shows the banners straight away.
+let lastBanners = []
 
 export default function Banners({ onSelect }) {
   const trackRef = useRef(null)
+  const [banners, setBanners] = useState(lastBanners)
   const [active, setActive] = useState(0)
   const [paused, setPaused] = useState(false)
+  const count = banners.length
+
+  useEffect(() => {
+    let cancelled = false
+    fetchBanners()
+      .then((list) => {
+        lastBanners = list
+        if (!cancelled) setBanners(list)
+      })
+      // The home screen works without banners, so a failure is not shown.
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   // How far the track has to scroll to show a slide.
   const offsetOf = (index) => {
@@ -48,15 +47,17 @@ export default function Banners({ onSelect }) {
 
   // Follows swipes as well as automatic moves.
   const handleScroll = () => {
-    const step = offsetOf(1)
-    if (step) setActive(Math.round(trackRef.current.scrollLeft / step))
+    if (count < 2) return
+    setActive(Math.round(trackRef.current.scrollLeft / offsetOf(1)))
   }
 
   useEffect(() => {
-    if (paused || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    const timer = setTimeout(() => show((active + 1) % BANNERS.length), INTERVAL_MS)
+    if (count < 2 || paused || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const timer = setTimeout(() => show((active + 1) % count), INTERVAL_MS)
     return () => clearTimeout(timer)
-  }, [active, paused])
+  }, [active, paused, count])
+
+  if (!count) return null
 
   return (
     <section
@@ -68,36 +69,47 @@ export default function Banners({ onSelect }) {
       onBlur={() => setPaused(false)}
     >
       <div className="banners__track" ref={trackRef} onScroll={handleScroll}>
-        {BANNERS.map((banner) => (
-          <button
-            type="button"
-            key={banner.id}
-            className={`promo promo--${banner.id}`}
-            onClick={() => onSelect(banner.category)}
-          >
-            <span className="promo__text">
-              <span className="promo__tag">{banner.tag}</span>
-              <strong>{banner.title}</strong>
-              <span className="promo__note">{banner.note}</span>
-            </span>
-            <span className="promo__art">
-              <Icon name={banner.icon} size={40} strokeWidth={1.6} />
-            </span>
-          </button>
-        ))}
+        {banners.map((banner) => {
+          const hasText = banner.tag || banner.title || banner.note
+          return (
+            <button
+              type="button"
+              key={banner.id}
+              className={`promo promo--${banner.theme}${banner.imageUrl ? ' promo--image' : ''}`}
+              aria-label={hasText ? undefined : 'View offer'}
+              onClick={() => onSelect(banner.category)}
+            >
+              {banner.imageUrl && <img src={banner.imageUrl} alt="" />}
+              {hasText && (
+                <span className="promo__text">
+                  {banner.tag && <span className="promo__tag">{banner.tag}</span>}
+                  {banner.title && <strong>{banner.title}</strong>}
+                  {banner.note && <span className="promo__note">{banner.note}</span>}
+                </span>
+              )}
+              {!banner.imageUrl && (
+                <span className="promo__art">
+                  <Icon name={ICONS[banner.category]} size={40} strokeWidth={1.6} />
+                </span>
+              )}
+            </button>
+          )
+        })}
       </div>
 
-      <div className="banners__dots">
-        {BANNERS.map((banner, i) => (
-          <button
-            type="button"
-            key={banner.id}
-            aria-label={`Show offer ${i + 1} of ${BANNERS.length}`}
-            aria-current={i === active}
-            onClick={() => show(i)}
-          />
-        ))}
-      </div>
+      {count > 1 && (
+        <div className="banners__dots">
+          {banners.map((banner, i) => (
+            <button
+              type="button"
+              key={banner.id}
+              aria-label={`Show offer ${i + 1} of ${count}`}
+              aria-current={i === active}
+              onClick={() => show(i)}
+            />
+          ))}
+        </div>
+      )}
     </section>
   )
 }

@@ -11,6 +11,7 @@ router.use('/orders', require('./orders'));
 router.use('/customers', require('./customers'));
 router.use('/drivers', require('./drivers'));
 router.use('/catalog', require('./catalog'));
+router.use('/banners', require('./banners'));
 router.use('/referrals', require('./referrals'));
 router.use('/finance', require('./finance'));
 router.use('/reports', require('./reports'));

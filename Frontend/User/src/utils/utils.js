@@ -3,7 +3,7 @@ import { ITEMS, SLOTS, STAGES } from '../data/data.js'
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
-export const OFFER = { code: 'FRESH40', amount: 40, minimum: 200 }
+const OFFER = { code: 'FRESH40', amount: 40, minimum: 200 }
 const TAX_RATE = 0.18
 const DELIVERY_DAYS = 2
 

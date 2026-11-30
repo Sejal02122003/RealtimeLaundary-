@@ -175,16 +175,43 @@
   scroll-snap-align: start;
 }
 
-.promo--offer {
+.promo--blue {
   background: var(--hero);
 }
 
-.promo--dry-clean {
+.promo--green {
   background: linear-gradient(150deg, #074a39 0%, #0b6b52 60%, #17916f 100%);
 }
 
-.promo--family-pack {
+.promo--navy {
   background: linear-gradient(150deg, #101012 0%, #25304d 60%, #3b4c7c 100%);
+}
+
+.promo--image {
+  position: relative;
+  overflow: hidden;
+}
+
+.promo--image img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.promo--image .promo__text {
+  position: relative;
+  isolation: isolate;
+}
+
+/* Keeps the words readable on top of a picture. */
+.promo--image img + .promo__text::before {
+  content: '';
+  position: absolute;
+  inset: -40px -60px -40px -18px;
+  z-index: -1;
+  background: linear-gradient(90deg, rgb(0 0 0 / 60%) 55%, transparent);
 }
 
 /* The track clips anything outside it, so the focus ring goes inside. */

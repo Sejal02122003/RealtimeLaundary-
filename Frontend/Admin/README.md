@@ -45,7 +45,7 @@ Nothing is calculated until the rules are saved on the Referral network page. Af
 
 ## What is not connected
 
-- **Customer app:** it does not use this backend yet, so new orders, sign-ups, refund requests and withdrawal requests come only from the demo data. Prices, slots, offers and order rules saved here do not reach it.
+- **Customer app:** apart from the home screen banners (the Banners page), it does not use this backend yet, so new orders, sign-ups, refund requests and withdrawal requests come only from the demo data. Prices, slots, offers and order rules saved here do not reach it.
 - **Push notifications:** messages and the automatic switches are saved, but nothing is delivered to phones.
 - **Payments:** approving a withdrawal updates the wallet and records the payout. Send the money separately.
 - **Driver distance:** drivers do not share a location, so the assign list shows only their open jobs.

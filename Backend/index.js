@@ -25,6 +25,7 @@ app.get('/api/health', (_req, res) => {
 
 app.use('/api/driver', driverRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/banners', require('./src/routes/banners'));
 app.use(notFound);
 app.use(errorHandler);
 

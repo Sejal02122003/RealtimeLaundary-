@@ -11,15 +11,17 @@ export class ApiError extends Error {
 /** Set `file: true` to receive a download or document as a Blob. */
 export async function api(path, { method = 'GET', body, token, file = false } = {}) {
   const headers = {}
+  // FormData carries files; the browser sets its content type.
+  const isForm = body instanceof FormData
   if (token) headers.Authorization = `Bearer ${token}`
-  if (body) headers['Content-Type'] = 'application/json'
+  if (body && !isForm) headers['Content-Type'] = 'application/json'
 
   let response
   try {
     response = await fetch(`${BASE_URL}${path}`, {
       method,
       headers,
-      body: body && JSON.stringify(body),
+      body: isForm ? body : body && JSON.stringify(body),
     })
   } catch {
     throw new ApiError('No connection. Check your internet and try again.', 0)
