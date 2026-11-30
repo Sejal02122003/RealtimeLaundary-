@@ -2,6 +2,8 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const mongoose = require('mongoose');
 const { UPLOAD_ROOT } = require('../../utils/files');
+const { DOCUMENT_TYPES } = require('../../services/verification');
+const { dayKey, addDays } = require('../../utils/time');
 const { daysAgo, atTime } = require('./common');
 
 // month/onTime are the targets for the drivers table.
@@ -56,61 +58,104 @@ function placeholderPdf(label) {
   return pdf;
 }
 
+const ALL_TYPES = Object.keys(DOCUMENT_TYPES);
+const SIDES = ['', '-back'];
+
 async function writeDocuments() {
   await fs.mkdir(path.join(UPLOAD_ROOT, 'demo'), { recursive: true });
   await Promise.all(
-    ['licence', 'identity', 'registration'].map((type) =>
-      fs.writeFile(path.join(UPLOAD_ROOT, 'demo', `${type}.pdf`), placeholderPdf(type)),
+    ALL_TYPES.flatMap((type) =>
+      SIDES.map((side) =>
+        fs.writeFile(path.join(UPLOAD_ROOT, 'demo', `${type}${side}.pdf`), placeholderPdf(`${type}${side}`)),
+      ),
     ),
   );
 }
 
-const documents = (types, status, daysOld) =>
-  Object.fromEntries(
-    types.map((type) => [
-      type,
-      {
+/** Made-up details, different for every driver so none look like duplicates. */
+function details(type, index, plate) {
+  const serial = String(index).padStart(4, '0');
+  if (type === 'identity') return { idType: 'pan', number: `ABCDE${serial}F` };
+  if (type === 'licence') {
+    const expiresOn = addDays(dayKey(), 900);
+    return { number: `MP092019000${serial}`, expiresOn, verifiedUntil: expiresOn };
+  }
+  return type === 'registration' ? { number: plate } : {};
+}
+
+function documents(types, status, daysOld, index, plate) {
+  return Object.fromEntries(
+    types.map((type) => {
+      const record = {
         file: `demo/${type}.pdf`,
         originalName: `${type}.pdf`,
         uploadedAt: atTime(daysAgo(daysOld), '11:00'),
         status,
-      },
-    ]),
+        ...details(type, index, plate),
+      };
+      if (type === 'licence' || type === 'identity') {
+        if (type === 'licence') record.backFile = `demo/${type}-back.pdf`;
+        if (status !== 'verified') delete record.verifiedUntil;
+      }
+      return [type, record];
+    }),
   );
+}
 
-const ALL_TYPES = ['licence', 'identity', 'registration'];
+const personal = (index) => ({
+  dob: '1995-04-12',
+  address: `${index + 1}, Demo Colony, Vijay Nagar`,
+  city: 'Indore',
+  pincode: '452010',
+  emergencyPhone: `98000${String(index).padStart(5, '0')}`,
+});
 
 function buildDrivers() {
   const byKey = new Map();
 
   const approved = APPROVED.map((d, i) => {
+    const plate = d.plate ?? `MP09 GH ${2000 + i}`;
     const driver = {
       _id: new mongoose.Types.ObjectId(),
       name: d.name,
       phone: d.phone,
       status: 'approved',
       online: d.online,
-      vehicle: { type: 'two_wheeler', plate: d.plate ?? `MP09 GH ${2000 + i}` },
-      documents: documents(ALL_TYPES, 'verified', 40),
+      vehicle: { type: 'two_wheeler', plate },
+      personal: personal(i),
+      documents: documents(ALL_TYPES, 'verified', 40, i, plate),
+      verification: { state: 'approved' },
       createdAt: atTime(daysAgo(200 - i), '10:00'),
     };
     byKey.set(d.key, { ...d, _id: driver._id });
     return driver;
   });
 
-  const pending = [
-    ...APPLICANTS.map((a) => ({ ...a, documents: documents(ALL_TYPES, 'pending', a.applied) })),
-    { ...INCOMPLETE, documents: documents(['licence', 'identity'], 'verified', INCOMPLETE.applied) },
-  ].map((a) => ({
-    _id: new mongoose.Types.ObjectId(),
-    name: a.name,
-    phone: a.phone,
-    status: 'pending',
-    online: false,
-    vehicle: { type: a.type, plate: a.plate },
-    documents: a.documents,
-    createdAt: atTime(daysAgo(a.applied), '09:00'),
-  }));
+  // Applicants have submitted everything; the last one still has two steps to do.
+  const pending = [...APPLICANTS, INCOMPLETE].map((a, i) => {
+    const complete = a !== INCOMPLETE;
+    const index = APPROVED.length + i;
+    return {
+      _id: new mongoose.Types.ObjectId(),
+      name: a.name,
+      phone: a.phone,
+      status: 'pending',
+      online: false,
+      vehicle: { type: a.type, plate: a.plate },
+      personal: personal(index),
+      documents: documents(
+        complete ? ALL_TYPES : ['identity', 'licence'],
+        'pending',
+        a.applied,
+        index,
+        a.plate,
+      ),
+      verification: complete
+        ? { state: 'submitted', submittedAt: atTime(daysAgo(a.applied), '11:30') }
+        : { state: 'draft' },
+      createdAt: atTime(daysAgo(a.applied), '09:00'),
+    };
+  });
 
   return { drivers: [...approved, ...pending], byKey };
 }

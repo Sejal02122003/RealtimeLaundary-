@@ -1,6 +1,6 @@
 /**
- * Admin step until there is an admin panel: verifies a driver's uploaded
- * documents and approves the account. Check the files before running this.
+ * Approves a driver without the admin panel. The driver must have submitted for
+ * verification. Check the printed files before relying on this.
  *
  *   npm run driver:approve -- 9988776656
  */
@@ -10,6 +10,7 @@ const path = require('node:path');
 const mongoose = require('mongoose');
 const { connectDB } = require('../config/db');
 const { Driver, DOCUMENT_TYPES } = require('../models/Driver');
+const verification = require('../services/verification');
 const { UPLOAD_ROOT } = require('../utils/files');
 const { parsePhone } = require('../utils/http');
 
@@ -19,19 +20,23 @@ async function approve() {
 
   const driver = await Driver.findOne({ phone });
   if (!driver) throw new Error(`No driver is registered with ${phone}`);
-
-  const types = Object.keys(DOCUMENT_TYPES);
-  const missing = types.filter((type) => !driver.documents?.[type]);
-  if (missing.length) {
-    throw new Error(`Documents still missing: ${missing.map((type) => DOCUMENT_TYPES[type]).join(', ')}`);
+  if (driver.status !== 'pending' || verification.stateOf(driver) !== 'submitted') {
+    throw new Error('This driver has not submitted for verification');
   }
-  if (!driver.vehicle.plate) throw new Error('The number plate has not been saved yet');
 
-  for (const type of types) {
-    console.log(`${DOCUMENT_TYPES[type]}: ${path.join(UPLOAD_ROOT, driver.documents[type].file)}`);
-    driver.documents[type].status = 'verified';
+  for (const type of Object.keys(DOCUMENT_TYPES)) {
+    const document = driver.documents[type];
+    for (const file of [document.file, document.backFile].filter(Boolean)) {
+      console.log(`${DOCUMENT_TYPES[type]}: ${path.join(UPLOAD_ROOT, file)}`);
+    }
+    verification.reviewDocument(
+      driver,
+      type,
+      { decision: 'verified', uploadedAt: document.uploadedAt.toISOString() },
+      'script',
+    );
   }
-  driver.status = 'approved';
+  verification.approve(driver, 'script');
   await driver.save();
   console.log(`${driver.name} is approved.`);
 }

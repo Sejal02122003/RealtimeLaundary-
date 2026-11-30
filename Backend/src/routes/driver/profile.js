@@ -1,66 +1,134 @@
 const express = require('express');
-const { DOCUMENT_TYPES, VEHICLE_TYPES } = require('../../models/Driver');
+const { VEHICLE_TYPES } = require('../../models/Driver');
 const { requireApproved } = require('../../middleware/auth');
-const { upload } = require('../../middleware/upload');
-const { saveFile, removeFile } = require('../../utils/files');
+const { documentUpload } = require('../../middleware/upload');
+const verification = require('../../services/verification');
+const { checkFile, saveFile, removeFile } = require('../../utils/files');
+const { sendUpload } = require('../../utils/sendUpload');
 const { HttpError, text } = require('../../utils/http');
+
+const { DOCUMENT_TYPES, ID_TYPES } = verification;
 
 const router = express.Router();
 
-router.get('/', (req, res) => {
-  res.json({ driver: req.driver.toClient() });
-});
+const respond = (req, res) => res.json({ driver: req.driver.toClient() });
 
-router.patch('/vehicle', async (req, res) => {
-  // A new vehicle would need new paperwork, so approved details are locked.
-  if (req.driver.status === 'approved') {
-    throw new HttpError(409, 'Contact support to change an approved vehicle');
-  }
-
-  const type = text(req.body?.type);
-  const plate = text(req.body?.plate).toUpperCase().replace(/\s+/g, ' ');
-  if (!VEHICLE_TYPES.includes(type)) throw new HttpError(400, 'Choose a vehicle type');
-  if (!/^[A-Z]{2} ?\d{1,2} ?[A-Z]{0,3} ?\d{4}$/.test(plate)) {
-    throw new HttpError(400, 'Enter a valid number plate, like MP09 AB 4521');
-  }
-
-  req.driver.vehicle = { type, plate };
-  await req.driver.save();
-  res.json({ driver: req.driver.toClient() });
-});
-
-router.post('/documents/:type', upload.single('file'), async (req, res) => {
-  const { type } = req.params;
+function requireType(type) {
   if (!Object.hasOwn(DOCUMENT_TYPES, type)) throw new HttpError(404, 'Unknown document');
+  return type;
+}
 
-  const previous = req.driver.documents?.[type];
-  if (previous?.status === 'verified') {
-    throw new HttpError(409, 'This document is already verified');
+router.get('/', respond);
+
+router.put('/personal', async (req, res) => {
+  if (!verification.canEditPersonal(req.driver)) {
+    throw new HttpError(409, 'Your details cannot be changed right now');
+  }
+  req.driver.personal = verification.parsePersonal(req.body, req.driver.phone);
+  verification.record(req.driver, 'driver', 'Saved personal details');
+  await req.driver.save();
+  respond(req, res);
+});
+
+/** Lets drivers check the photos they sent. */
+router.get('/documents/:type/:side', async (req, res) => {
+  const document = req.driver.documents?.[requireType(req.params.type)];
+  const file = req.params.side === 'back' ? document?.backFile : document?.file;
+  if (!file) throw new HttpError(404, 'This file has not been uploaded');
+  await sendUpload(res, file);
+});
+
+router.post('/documents/:type', documentUpload, async (req, res) => {
+  const type = requireType(req.params.type);
+  const { driver } = req;
+  if (!verification.canEditDocument(driver, type)) {
+    throw new HttpError(409, 'This document cannot be changed right now');
   }
 
-  const file = await saveFile(req.file, `documents/${req.driver.id}`, { allowPdf: true });
-  req.driver.set(`documents.${type}`, {
-    file,
-    originalName: req.file.originalname.slice(0, 120),
-    uploadedAt: new Date(),
-    status: 'pending',
-  });
+  const previous = driver.documents?.[type];
+  const details = verification.parseDetails(driver, type, req.body);
+  const front = req.files?.front?.[0];
+  const back = req.files?.back?.[0];
 
+  // Old photos can be kept only while they still show the same document. A
+  // rejection or a renewal always needs new ones.
+  const renewal = driver.status === 'approved' && previous?.status === 'verified';
+  const reusable =
+    previous && !renewal && previous.status !== 'rejected' && previous.idType === details.idType;
+  const needsBack = type === 'licence' || Boolean(ID_TYPES[details.idType]?.needsBack);
+  const takesBack = needsBack || type === 'registration';
+
+  if (!front && !(reusable && previous.file)) throw new HttpError(400, 'Add a photo of the front');
+  if (needsBack && !back && !(reusable && previous.backFile)) {
+    throw new HttpError(400, 'Add a photo of the back');
+  }
+
+  let vehicle;
+  if (type === 'registration') {
+    // An approved vehicle can only be changed through a new verification.
+    const locked = driver.status === 'approved' && driver.vehicle.plate;
+    const vehicleType = locked ? driver.vehicle.type : text(req.body?.vehicleType);
+    if (!VEHICLE_TYPES.includes(vehicleType)) throw new HttpError(400, 'Choose a vehicle type');
+    if (locked) details.number = driver.vehicle.plate;
+    vehicle = { type: vehicleType, plate: details.number };
+  }
+
+  // A selfie has to be a photo; other documents may also be PDFs.
+  const options = { allowPdf: type !== 'selfie' };
+  const incoming = [front, takesBack ? back : null].filter(Boolean);
+  incoming.forEach((file) => checkFile(file, options));
+
+  const folder = `documents/${driver.id}`;
+  const saved = [];
+  const store = async (file) => {
+    const path = await saveFile(file, folder, options);
+    saved.push(path);
+    return path;
+  };
+
+  const oldFiles = [previous?.file, previous?.backFile].filter(Boolean);
+  let next;
   try {
-    await req.driver.save();
+    next = {
+      file: front ? await store(front) : previous.file,
+      backFile: !takesBack ? undefined : back ? await store(back) : reusable ? previous.backFile : undefined,
+      originalName: front ? front.originalname.slice(0, 120) : previous.originalName,
+      uploadedAt: new Date(),
+      status: 'pending',
+      verifiedUntil: previous?.verifiedUntil,
+      ...details,
+    };
+    driver.set(`documents.${type}`, next);
+    if (vehicle) driver.vehicle = vehicle;
+    verification.record(driver, 'driver', `Uploaded: ${DOCUMENT_TYPES[type]}`);
+    await driver.save();
   } catch (err) {
-    await removeFile(file);
+    await Promise.all(saved.map(removeFile));
     throw err;
   }
-  await removeFile(previous?.file);
-  res.json({ driver: req.driver.toClient() });
+
+  const kept = new Set([next.file, next.backFile]);
+  await Promise.all(oldFiles.filter((file) => !kept.has(file)).map(removeFile));
+  respond(req, res);
+});
+
+router.post('/submit', async (req, res) => {
+  if (req.body?.consent !== true) {
+    throw new HttpError(400, 'Confirm that your details are true before submitting');
+  }
+  verification.submit(req.driver);
+  await req.driver.save();
+  respond(req, res);
 });
 
 router.patch('/online', requireApproved, async (req, res) => {
   if (typeof req.body?.online !== 'boolean') throw new HttpError(400, 'Invalid request');
+  if (req.body.online && verification.licenceExpiry(req.driver).expired) {
+    throw new HttpError(409, 'Your driving licence has expired. Upload the renewed licence.');
+  }
   req.driver.online = req.body.online;
   await req.driver.save();
-  res.json({ driver: req.driver.toClient() });
+  respond(req, res);
 });
 
 module.exports = router;

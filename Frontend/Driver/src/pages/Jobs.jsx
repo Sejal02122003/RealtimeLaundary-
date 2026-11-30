@@ -3,6 +3,7 @@ import { Link, useRouter } from '../routes/router.jsx'
 import { useSession } from '../context/session.jsx'
 import { useResource } from '../hooks/useResource.js'
 import { formatRupees, jobWindow, longDate, plural } from '../utils/utils.js'
+import { STATE_TEXT, approvedAlerts } from '../utils/verification.js'
 import CountUp from '../components/CountUp.jsx'
 import Icon from '../components/Icon.jsx'
 import LoadState from '../components/LoadState.jsx'
@@ -16,7 +17,7 @@ export default function Jobs() {
   const profile = useResource('/me')
 
   if (driver?.status === 'approved') return <Dashboard />
-  if (driver) return <AwaitingApproval name={driver.name} />
+  if (driver) return <AwaitingApproval driver={driver} />
   return (
     <main className="screen">
       <LoadState error={profile.error} onRetry={profile.reload} />
@@ -26,24 +27,27 @@ export default function Jobs() {
 
 const firstName = (name) => name.split(' ')[0]
 
-function AwaitingApproval({ name }) {
+function AwaitingApproval({ driver }) {
   // Keeps checking, so the jobs appear as soon as an admin approves.
   useResource('/me', { interval: REFRESH_MS })
+  const { state, note } = driver.verification
+  const status = STATE_TEXT[state]
 
   return (
     <main className="screen">
       <div className="screen__scroll">
         <header className="hero">
-          <h1>Hi, {firstName(name)}</h1>
-          <p>Almost ready to drive</p>
+          <h1>Hi, {firstName(driver.name)}</h1>
+          <p>{state === 'rejected' ? 'Your application' : 'Almost ready to drive'}</p>
         </header>
         <div className="jobs__content">
           <div className="art-panel">
             <VanArt className="art-panel__art" />
-            <h2>Verification in progress</h2>
-            <p>Jobs start after admin approval.</p>
-            <Link to="/profile" className="button button--primary">
-              View my documents
+            <h2>{status.title}</h2>
+            {note && <p className="art-panel__note">{note}</p>}
+            <p>{status.text}</p>
+            <Link to="/verification" className="button button--primary">
+              {status.action}
             </Link>
           </div>
         </div>
@@ -177,7 +181,17 @@ function Dashboard() {
             </section>
           )}
 
-          {!driver.online && (
+          {approvedAlerts(driver).map((alert) => (
+            <Link
+              key={alert.text}
+              to="/verification"
+              className={`status status--${alert.tone} status--compact`}
+            >
+              {alert.text}
+            </Link>
+          ))}
+
+          {!driver.online && !driver.licence.expired && (
             <p className="banner">You are offline. Go online to receive new requests.</p>
           )}
 

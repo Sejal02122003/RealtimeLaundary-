@@ -138,7 +138,7 @@ Admin panel
 
 Driver app (login OTP 1234 with "npm run dev")
   9988776655  Ravi Kumar, approved, has jobs
-  9988776656  Mohit Sharma, one document left
+  9988776656  Mohit Sharma, verification half done
   Customer OTPs: delivery FF-1042 is 7305, all other trips 1234
 `);
 }

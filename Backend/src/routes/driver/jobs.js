@@ -3,6 +3,7 @@ const mongoose = require('mongoose');
 const { Job } = require('../../models/Job');
 const { upload } = require('../../middleware/upload');
 const { syncFromJob } = require('../../services/orders');
+const { licenceExpiry } = require('../../services/verification');
 const { checkFile, saveFile, removeFile } = require('../../utils/files');
 const { dayKey, atTime, addDays } = require('../../utils/time');
 const { HttpError, text, parseWholeNumber } = require('../../utils/http');
@@ -71,6 +72,9 @@ async function answerOffer(req, update) {
 
 router.post('/:id/accept', async (req, res) => {
   if (!req.driver.online) throw new HttpError(409, 'Go online to accept requests');
+  if (licenceExpiry(req.driver).expired) {
+    throw new HttpError(409, 'Your driving licence has expired. Upload the renewed licence.');
+  }
   const job = await answerOffer(req, { status: 'assigned', acceptedAt: new Date() });
   res.json({ job: job.toClient() });
 });

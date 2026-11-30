@@ -7,16 +7,25 @@ import Jobs from './pages/Jobs.jsx'
 import JobDetail from './pages/JobDetail.jsx'
 import History from './pages/History.jsx'
 import Profile from './pages/Profile.jsx'
+import Verification from './pages/Verification.jsx'
+import VerificationStep from './pages/VerificationStep.jsx'
 
 const PUBLIC_ROUTES = { '/': Login, '/register': Register }
-const PRIVATE_ROUTES = { '/jobs': Jobs, '/history': History, '/profile': Profile }
+const PRIVATE_ROUTES = {
+  '/jobs': Jobs,
+  '/history': History,
+  '/profile': Profile,
+  '/verification': Verification,
+}
 
 export default function App() {
   const { pathname } = useRouter()
   const { token } = useSession()
 
   const jobId = pathname.match(/^\/jobs\/([\w-]+)$/)?.[1]
-  const Page = jobId ? JobDetail : (PRIVATE_ROUTES[pathname] ?? PUBLIC_ROUTES[pathname])
+  const stepId = pathname.match(/^\/verification\/([\w-]+)$/)?.[1]
+  const detail = jobId ? JobDetail : stepId ? VerificationStep : null
+  const Page = detail ?? PRIVATE_ROUTES[pathname] ?? PUBLIC_ROUTES[pathname]
 
   if (!Page) return <Redirect to={token ? '/jobs' : '/'} />
   const isPublic = pathname in PUBLIC_ROUTES
@@ -25,7 +34,7 @@ export default function App() {
 
   return (
     <div className="app">
-      <Page key={pathname} jobId={jobId} />
+      <Page key={pathname} jobId={jobId} stepId={stepId} />
       {TAB_PATHS.includes(pathname) && <TabBar />}
     </div>
   )

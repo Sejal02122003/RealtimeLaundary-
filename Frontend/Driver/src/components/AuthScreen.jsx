@@ -63,7 +63,7 @@ export default function AuthScreen({ register = false }) {
       } catch {
         // Storage can be blocked.
       }
-      const next = session.driver.status === 'approved' ? '/jobs' : '/profile'
+      const next = session.driver.status === 'approved' ? '/jobs' : '/verification'
       navigate(next, { replace: true, onUpdate: () => signIn(session) })
     } catch (err) {
       setError(err.message)
@@ -89,7 +89,7 @@ export default function AuthScreen({ register = false }) {
         <h1>{register ? 'Become a driver' : 'Welcome back'}</h1>
         <p className="auth__intro">
           {register
-            ? 'Create your account, then upload your documents.'
+            ? 'Create your account, then verify your identity.'
             : 'Your pickups and deliveries, one job at a time.'}
         </p>
         {register && (
@@ -132,7 +132,7 @@ export default function AuthScreen({ register = false }) {
             navigate(register ? '/' : '/register', { transition: register ? 'back' : 'forward' })
           }
         >
-          {register ? 'Already registered? Log in' : 'New driver? Register and upload documents'}
+          {register ? 'Already registered? Log in' : 'New driver? Register and get verified'}
         </button>
       </form>
     </main>

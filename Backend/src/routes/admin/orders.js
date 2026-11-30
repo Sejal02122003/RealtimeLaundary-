@@ -5,6 +5,7 @@ const { Job } = require('../../models/Job');
 const { Driver } = require('../../models/Driver');
 const orders = require('../../services/orders');
 const { driverStats } = require('../../services/driverStats');
+const { licenceExpiry } = require('../../services/verification');
 const { sendUpload } = require('../../utils/sendUpload');
 const { contains, pageLimit, requireId } = require('../../utils/query');
 const { HttpError, text, parseWholeNumber } = require('../../utils/http');
@@ -106,6 +107,7 @@ async function detail(order) {
       ]),
     ),
     drivers: drivers
+      .filter((driver) => !licenceExpiry(driver).expired)
       .map((driver) => ({ id: driver.id, name: driver.name, jobs: statsFor(driver._id).openJobs }))
       .sort((a, b) => a.jobs - b.jobs || a.name.localeCompare(b.name)),
   };
@@ -120,6 +122,9 @@ router.post('/:code/assign', async (req, res) => {
   const driver = await Driver.findById(requireId(req.body?.driverId, 'Driver'));
   if (!driver || driver.status !== 'approved') throw new HttpError(409, 'This driver is not active');
   if (!driver.online) throw new HttpError(409, 'This driver is offline');
+  if (licenceExpiry(driver).expired) {
+    throw new HttpError(409, "This driver's licence has expired");
+  }
   await orders.assignDriver(order, driver);
   await respond(res, order.code);
 });

@@ -8,4 +8,13 @@ const upload = multer({
   limits: { fileSize: MAX_FILE_BYTES, files: 1, fields: 10, fieldSize: 1024 },
 });
 
-module.exports = { upload };
+// A document can be sent with both of its sides at once.
+const documentUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_FILE_BYTES, files: 2, fields: 10, fieldSize: 1024 },
+}).fields([
+  { name: 'front', maxCount: 1 },
+  { name: 'back', maxCount: 1 },
+]);
+
+module.exports = { upload, documentUpload };

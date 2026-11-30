@@ -8,7 +8,8 @@ export class ApiError extends Error {
   }
 }
 
-export async function api(path, { method = 'GET', body, token, signal } = {}) {
+/** Set `file: true` to receive an uploaded document as a Blob. */
+export async function api(path, { method = 'GET', body, token, signal, file = false } = {}) {
   const isForm = body instanceof FormData
   const headers = {}
   if (token) headers.Authorization = `Bearer ${token}`
@@ -28,6 +29,7 @@ export async function api(path, { method = 'GET', body, token, signal } = {}) {
   }
 
   if (response.status === 204) return null
+  if (file && response.ok) return response.blob()
   const data = await response.json().catch(() => null)
   if (!response.ok || !data) {
     throw new ApiError(data?.error ?? 'The server is not responding. Try again.', response.status)

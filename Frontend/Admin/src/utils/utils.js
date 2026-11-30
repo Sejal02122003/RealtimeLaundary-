@@ -39,6 +39,15 @@ export const shortDate = (date) => shortFormat.format(new Date(date))
 // For "YYYY-MM-DD" days, which have no time zone of their own.
 const dayDate = (day) => new Date(`${day}T12:00:00+05:30`)
 
+const fullFormat = format({ day: 'numeric', month: 'short', year: 'numeric' })
+const momentFormat = format({ day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
+
+/** "12 Apr 2027" */
+export const fullDay = (day) => fullFormat.format(dayDate(day))
+
+/** "26 Nov, 14:05" */
+export const dateTime = (date) => momentFormat.format(new Date(date))
+
 /** "Thursday, 26 November" */
 export const longDay = (day) =>
   `${format({ weekday: 'long' }).format(dayDate(day))}, ${format({ day: 'numeric', month: 'long' }).format(dayDate(day))}`

@@ -1,6 +1,6 @@
 # Realtime Driver
 
-The driver app: OTP login, document upload, today's pickups and deliveries, and earnings.
+The driver app: OTP login, identity verification, today's pickups and deliveries, and earnings.
 
 ## Run it
 
@@ -28,16 +28,33 @@ Open http://localhost:5173/driver/.
 | Mobile number | Driver | State |
 | --- | --- | --- |
 | 99887 76655 | Ravi Kumar | Approved, has jobs |
-| 99887 76656 | Mohit Sharma | One document left |
+| 99887 76656 | Mohit Sharma | Verification half done |
 
 - Login OTP: `1234` (demo mode, on only with `npm run dev`)
 - Customer OTPs: `7305` for delivery FF-1042, `1234` for all other trips
 
 Run `npm run seed:demo` again to reset the demo data. It replaces demo records only.
 
+## Identity verification
+
+| Step | What the driver gives |
+| --- | --- |
+| Personal details | Date of birth (18 or older), address, PIN code, emergency number |
+| Selfie photo | A photo from the front camera |
+| Identity proof | Aadhaar, PAN, Voter ID or passport: number and photos |
+| Driving licence | Number, expiry date, front and back |
+| Vehicle registration | Vehicle type, number plate, RC photo |
+
+The application moves through `draft`, `submitted`, then `approved`, `changes_requested` or `rejected`. Documents are locked while an admin reviews them. The rules are in `Backend/src/services/verification.js`.
+
+- **Aadhaar:** only the last four digits of the number are saved. The uploaded photos still show whatever is on the card, so ask for a masked Aadhaar.
+- **Licence expiry:** drivers are warned 30 days ahead. An expired licence stops them going online, accepting requests and being assigned, until an admin verifies the new one.
+- **Re-verification:** an admin can send an approved driver back to redo chosen documents. Drivers approved before this flow stay approved and can be sent back when needed.
+- **Manual checks:** nothing is matched against government records, and faces are compared by the admin.
+
 ## Approving a driver
 
-Use the Drivers page in the [admin panel](../Admin/README.md). Without the panel, check the uploaded files in `Backend/uploads` and run:
+Use the Drivers page in the [admin panel](../Admin/README.md). Without the panel, a driver who has submitted can be approved after checking the files in `Backend/uploads`:
 
 ```bash
 cd Backend
@@ -52,9 +69,12 @@ All routes are under `/api/driver`. Everything except `auth/otp`, `auth/login` a
 | --- | --- |
 | `POST auth/otp` | Send a login OTP |
 | `POST auth/login`, `auth/register`, `auth/logout` | Sessions |
-| `GET me` | Profile and document status |
-| `PATCH me/vehicle`, `me/online` | Vehicle details, online switch |
-| `POST me/documents/:type` | Upload `licence`, `identity` or `registration` |
+| `GET me` | Profile, document and verification status |
+| `PUT me/personal` | Personal details |
+| `POST me/documents/:type` | Upload `selfie`, `identity`, `licence` or `registration` (`front`, `back` and details) |
+| `GET me/documents/:type/:side` | The driver's own `front` or `back` file |
+| `POST me/submit` | Send for verification, with `consent: true` |
+| `PATCH me/online` | Online switch |
 | `GET jobs/dashboard`, `jobs/:id` | Today's jobs, one job |
 | `POST jobs/:id/accept`, `decline` | Answer a new request |
 | `POST jobs/:id/complete` | Photo, customer OTP and count or cash |
@@ -64,6 +84,7 @@ All routes are under `/api/driver`. Everything except `auth/otp`, `auth/login` a
 ## Before production
 
 - Connect an SMS provider in `Backend/src/utils/otp.js`. Without one, logins fail unless demo mode is on.
-- Move uploads to durable storage; they are saved on the server's disk.
+- Move uploads to durable, encrypted storage; identity documents are saved as plain files on the server's disk.
+- Publish a privacy notice and decide how long documents are kept.
 - Connect the customer app so real orders arrive. Jobs are created when an admin assigns an order to a driver.
 - Set `VITE_API_URL` to the backend's address when building the app.

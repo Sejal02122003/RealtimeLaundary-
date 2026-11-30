@@ -1,7 +1,8 @@
 const express = require('express');
 const { Order, STAGES, STAGE } = require('../../models/Order');
 const { Job } = require('../../models/Job');
-const { Driver, DOCUMENT_TYPES } = require('../../models/Driver');
+const { Driver } = require('../../models/Driver');
+const { REVIEW_QUEUE } = require('../../services/verification');
 const { Customer } = require('../../models/Customer');
 const { Commission, Withdrawal } = require('../../models/Finance');
 const { OPEN_JOB } = require('../../services/orders');
@@ -79,16 +80,8 @@ router.get('/', async (req, res) => {
     ]),
     Customer.countDocuments({ joinedAt: { $gte: monthStart }, sponsor: { $ne: null } }),
     ordersWithoutDriver(),
-    // Applicants who have uploaded everything and are waiting for a decision.
-    Driver.countDocuments({
-      status: 'pending',
-      ...Object.fromEntries(
-        Object.keys(DOCUMENT_TYPES).map((type) => [
-          `documents.${type}.status`,
-          { $in: ['pending', 'verified'] },
-        ]),
-      ),
-    }),
+    // New applications and renewed documents that are waiting for a decision.
+    Driver.countDocuments(REVIEW_QUEUE),
     Withdrawal.countDocuments({ status: 'pending' }),
     Order.countDocuments({ refundRequest: { $ne: null } }),
     Order.aggregate([

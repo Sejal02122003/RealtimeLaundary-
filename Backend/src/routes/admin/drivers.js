@@ -4,6 +4,7 @@ const { Job } = require('../../models/Job');
 const { Session } = require('../../models/Session');
 const { OPEN_JOB, syncFromJob } = require('../../services/orders');
 const { driverStats, activity, UNDEPOSITED_CASH } = require('../../services/driverStats');
+const verification = require('../../services/verification');
 const { sendUpload } = require('../../utils/sendUpload');
 const { requireId } = require('../../utils/query');
 const { HttpError, text, parsePhone } = require('../../utils/http');
@@ -12,21 +13,39 @@ const TYPES = Object.keys(DOCUMENT_TYPES);
 
 const router = express.Router();
 
-/** A driver can be reviewed once every document is uploaded and none is rejected. */
-const readyForReview = (driver) =>
-  TYPES.every((type) => ['pending', 'verified'].includes(driver.documents?.[type]?.status));
+const brief = (driver) => ({
+  id: driver.id,
+  name: driver.name,
+  phone: driver.phone,
+  vehicle: { type: driver.vehicle.type, plate: driver.vehicle.plate },
+});
+
+const labelsWith = (driver, status) =>
+  TYPES.filter((type) => driver.documents?.[type]?.status === status).map((t) => DOCUMENT_TYPES[t]);
 
 router.get('/', async (_req, res) => {
   const [drivers, statsFor] = await Promise.all([Driver.find().sort({ createdAt: 1 }), driverStats()]);
 
   const pending = drivers.filter((d) => d.status === 'pending');
-  const waiting = pending.filter(readyForReview).map((driver) => ({
-    id: driver.id,
-    name: driver.name,
-    phone: driver.phone,
-    vehicle: { type: driver.vehicle.type, plate: driver.vehicle.plate },
-    appliedAt: driver.createdAt,
-  }));
+
+  // Longest waiting first.
+  const waiting = pending
+    .filter(verification.needsReview)
+    .sort((a, b) => a.verification.submittedAt - b.verification.submittedAt)
+    .map((driver) => ({
+      ...brief(driver),
+      submittedAt: driver.verification.submittedAt,
+      verified: labelsWith(driver, 'verified').length,
+      total: TYPES.length,
+    }));
+
+  const renewals = drivers
+    .filter((d) => d.status === 'approved' && verification.needsReview(d))
+    .map((driver) => ({ ...brief(driver), documents: labelsWith(driver, 'pending') }));
+
+  const incomplete = pending
+    .filter((d) => !verification.needsReview(d))
+    .map((driver) => ({ ...brief(driver), state: verification.stateOf(driver) }));
 
   const active = drivers
     .filter((d) => d.status !== 'pending')
@@ -38,6 +57,7 @@ router.get('/', async (_req, res) => {
         phone: driver.phone,
         active: driver.status === 'approved',
         activity: activity(driver, stats),
+        licence: verification.licenceExpiry(driver),
         jobsToday: stats.jobsToday,
         completedMonth: stats.completedMonth,
         onTimePercent: stats.onTimePercent,
@@ -46,13 +66,7 @@ router.get('/', async (_req, res) => {
     })
     .sort((a, b) => b.completedMonth - a.completedMonth || a.name.localeCompare(b.name));
 
-  res.json({
-    waiting,
-    incomplete: pending
-      .filter((d) => !readyForReview(d))
-      .map((d) => ({ id: d.id, name: d.name, phone: d.phone })),
-    drivers: active,
-  });
+  res.json({ waiting, renewals, incomplete, drivers: active });
 });
 
 router.post('/', async (req, res) => {
@@ -81,37 +95,122 @@ async function findDriver(id) {
   return driver;
 }
 
+/** Other accounts using the same licence, ID or number plate. */
+async function duplicatesOf(driver) {
+  const { licence, identity } = driver.documents ?? {};
+  const checks = [
+    ['Driving licence number', 'documents.licence.number', licence?.number],
+    // Masked Aadhaar numbers repeat by chance, so they are not compared.
+    ['ID number', 'documents.identity.number', identity?.idType !== 'aadhaar' && identity?.number],
+    ['Number plate', 'vehicle.plate', driver.vehicle.plate],
+  ].filter(([, , value]) => value);
+
+  const found = await Promise.all(
+    checks.map(async ([field, path, value]) => {
+      const others = await Driver.find({ _id: { $ne: driver._id }, [path]: value }).limit(5);
+      return others.map((other) => ({ field, id: other.id, name: other.name, phone: other.phone }));
+    }),
+  );
+  return found.flat();
+}
+
+async function detail(driver) {
+  const view = verification.view(driver);
+  const state = view.verification.state;
+  const submitted = driver.status === 'pending' && state === 'submitted';
+
+  return {
+    driver: {
+      ...brief(driver),
+      status: driver.status,
+      appliedAt: driver.createdAt,
+      personal: view.personal,
+      licence: view.licence,
+      verification: {
+        ...view.verification,
+        decidedAt: driver.verification?.decidedAt ?? null,
+        decidedBy: driver.verification?.decidedBy ?? '',
+        history: [...(driver.verification?.history ?? [])]
+          .reverse()
+          .map(({ at, by, action, note }) => ({ at, by, action, note })),
+      },
+      documents: view.documents.map((document) => {
+        const stored = driver.documents?.[document.type];
+        return {
+          ...document,
+          idLabel: verification.ID_TYPES[document.idType]?.label ?? '',
+          reason: stored?.reason ?? '',
+          reviewedAt: stored?.reviewedAt ?? null,
+          reviewedBy: stored?.reviewedBy ?? '',
+          reviewable:
+            Boolean(stored) &&
+            (submitted || (driver.status === 'approved' && stored.status === 'pending')),
+        };
+      }),
+    },
+    duplicates: await duplicatesOf(driver),
+  };
+}
+
+const respond = async (res, driver) => res.json(await detail(driver));
+
+router.get('/:id', async (req, res) => {
+  await respond(res, await findDriver(req.params.id));
+});
+
 router.get('/:id/documents/:type', async (req, res) => {
   const driver = await findDriver(req.params.id);
   const { type } = req.params;
   const document = Object.hasOwn(DOCUMENT_TYPES, type) && driver.documents?.[type];
-  if (!document) throw new HttpError(404, 'This document has not been uploaded');
-  await sendUpload(res, document.file);
+  const file = req.query.side === 'back' ? document?.backFile : document?.file;
+  if (!file) throw new HttpError(404, 'This document has not been uploaded');
+  await sendUpload(res, file);
 });
 
-async function findApplicant(id) {
-  const driver = await findDriver(id);
-  if (driver.status !== 'pending' || !readyForReview(driver)) {
-    throw new HttpError(409, 'This application is not waiting for approval');
-  }
-  return driver;
-}
+router.post('/:id/documents/:type/review', async (req, res) => {
+  const driver = await findDriver(req.params.id);
+  verification.reviewDocument(driver, req.params.type, req.body ?? {}, req.admin.email);
+  await driver.save();
+  await respond(res, driver);
+});
 
 router.post('/:id/approve', async (req, res) => {
-  const driver = await findApplicant(req.params.id);
-  if (!driver.vehicle.plate) throw new HttpError(409, 'The driver has not saved a number plate yet');
-  TYPES.forEach((type) => driver.set(`documents.${type}.status`, 'verified'));
-  driver.status = 'approved';
+  const driver = await findDriver(req.params.id);
+  verification.approve(driver, req.admin.email);
   await driver.save();
-  res.json({ ok: true });
+  await respond(res, driver);
+});
+
+router.post('/:id/request-changes', async (req, res) => {
+  const driver = await findDriver(req.params.id);
+  verification.requestChanges(driver, req.body?.note, req.admin.email);
+  await driver.save();
+  await respond(res, driver);
 });
 
 router.post('/:id/reject', async (req, res) => {
-  const driver = await findApplicant(req.params.id);
-  // The driver app asks for rejected documents to be uploaded again.
-  TYPES.forEach((type) => driver.set(`documents.${type}.status`, 'rejected'));
+  const driver = await findDriver(req.params.id);
+  verification.rejectApplication(driver, req.body?.reason, req.admin.email);
   await driver.save();
-  res.json({ ok: true });
+  await respond(res, driver);
+});
+
+/** Returns a driver's open work to the unassigned queue. */
+async function releaseJobs(driver) {
+  const open = await Job.find({ driver: driver._id, status: { $in: OPEN_JOB } });
+  for (const job of open) {
+    job.set({ status: 'cancelled', current: false, closedAt: new Date() });
+    await job.save();
+    await syncFromJob(job);
+  }
+}
+
+router.post('/:id/reverify', async (req, res) => {
+  const driver = await findDriver(req.params.id);
+  verification.reverify(driver, req.body ?? {}, req.admin.email);
+  await driver.save();
+  await releaseJobs(driver);
+  await respond(res, driver);
 });
 
 router.post('/:id/active', async (req, res) => {
@@ -121,17 +220,12 @@ router.post('/:id/active', async (req, res) => {
 
   driver.status = req.body.active ? 'approved' : 'blocked';
   driver.online = false;
+  verification.record(driver, req.admin.email, req.body.active ? 'Activated' : 'Deactivated');
   await driver.save();
 
   if (!req.body.active) {
     await Session.deleteMany({ driver: driver._id });
-    // Return their open work to the unassigned queue.
-    const open = await Job.find({ driver: driver._id, status: { $in: OPEN_JOB } });
-    for (const job of open) {
-      job.set({ status: 'cancelled', current: false, closedAt: new Date() });
-      await job.save();
-      await syncFromJob(job);
-    }
+    await releaseJobs(driver);
   }
   res.json({ ok: true });
 });

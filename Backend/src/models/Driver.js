@@ -1,19 +1,50 @@
 const mongoose = require('mongoose');
-
-const DOCUMENT_TYPES = {
-  licence: 'Driving licence',
-  identity: 'Identity proof',
-  registration: 'Vehicle registration',
-};
+const { DOCUMENT_TYPES, ID_TYPES, STATES, view } = require('../services/verification');
 
 const VEHICLE_TYPES = ['two_wheeler', 'three_wheeler', 'four_wheeler', 'van'];
 
 const documentSchema = new mongoose.Schema(
   {
+    // The front photo, and the back where the document has one.
     file: { type: String, required: true },
+    backFile: String,
     originalName: String,
     uploadedAt: { type: Date, required: true },
     status: { type: String, enum: ['pending', 'verified', 'rejected'], default: 'pending' },
+    idType: { type: String, enum: Object.keys(ID_TYPES) },
+    // For Aadhaar only the last four digits are kept.
+    number: String,
+    expiresOn: String,
+    // Licence only: the expiry date an admin last accepted.
+    verifiedUntil: String,
+    reason: String,
+    reviewedAt: Date,
+    reviewedBy: String,
+  },
+  { _id: false },
+);
+
+const personalSchema = new mongoose.Schema(
+  {
+    dob: String,
+    address: String,
+    city: String,
+    pincode: String,
+    emergencyPhone: String,
+  },
+  { _id: false },
+);
+
+const verificationSchema = new mongoose.Schema(
+  {
+    state: { type: String, enum: STATES },
+    submittedAt: Date,
+    decidedAt: Date,
+    decidedBy: String,
+    note: String,
+    history: [
+      new mongoose.Schema({ at: Date, by: String, action: String, note: String }, { _id: false }),
+    ],
   },
   { _id: false },
 );
@@ -26,11 +57,10 @@ const driverSchema = new mongoose.Schema(
       type: { type: String, enum: VEHICLE_TYPES, default: 'two_wheeler' },
       plate: { type: String, default: '' },
     },
-    documents: {
-      licence: documentSchema,
-      identity: documentSchema,
-      registration: documentSchema,
-    },
+    personal: personalSchema,
+    documents: Object.fromEntries(Object.keys(DOCUMENT_TYPES).map((type) => [type, documentSchema])),
+    verification: verificationSchema,
+    // What the driver may do. Progress through verification is in `verification`.
     status: { type: String, enum: ['pending', 'approved', 'blocked'], default: 'pending' },
     online: { type: Boolean, default: false },
   },
@@ -46,15 +76,7 @@ driverSchema.methods.toClient = function toClient() {
     status: this.status,
     online: this.online,
     vehicle: { type: this.vehicle.type, plate: this.vehicle.plate },
-    documents: Object.entries(DOCUMENT_TYPES).map(([type, label]) => {
-      const document = this.documents?.[type];
-      return {
-        type,
-        label,
-        status: document?.status ?? 'missing',
-        uploadedAt: document?.uploadedAt ?? null,
-      };
-    }),
+    ...view(this),
   };
 };
 

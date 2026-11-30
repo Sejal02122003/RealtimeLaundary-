@@ -1,25 +1,11 @@
-import { useState } from 'react'
-import { useRouter } from '../routes/router.jsx'
+import { Link } from '../routes/router.jsx'
 import { useSession } from '../context/session.jsx'
 import { useResource } from '../hooks/useResource.js'
-import { dayKey, initials, plural, shortDate, spacedPhone } from '../utils/utils.js'
-import { toFormData } from '../api/api.js'
+import { initials, spacedPhone } from '../utils/utils.js'
+import { STATE_TEXT, VEHICLE_TYPES, approvedAlerts, fullDate } from '../utils/verification.js'
 import Header from '../components/Header.jsx'
 import Icon from '../components/Icon.jsx'
 import LoadState from '../components/LoadState.jsx'
-import { useToast } from '../components/Toast.jsx'
-
-const VEHICLE_TYPES = [
-  { id: 'two_wheeler', label: 'Two wheeler' },
-  { id: 'three_wheeler', label: 'Three wheeler' },
-  { id: 'four_wheeler', label: 'Four wheeler' },
-  { id: 'van', label: 'Van' },
-]
-
-const BADGES = {
-  verified: { label: 'Verified', tone: 'green' },
-  pending: { label: 'In review', tone: 'amber' },
-}
 
 export default function Profile() {
   const { data, error, reload } = useResource('/me')
@@ -27,198 +13,74 @@ export default function Profile() {
 
   return (
     <main className="screen">
+      <Header title="My profile" />
       {driver ? (
-        <ProfileForm driver={driver} />
+        <ProfileDetails driver={driver} />
       ) : (
-        <>
-          <Header title="My profile" />
+        <div className="screen__scroll">
           <LoadState error={data ? null : error} onRetry={reload} />
-        </>
+        </div>
       )}
     </main>
   )
 }
 
-function ProfileForm({ driver }) {
-  const { navigate } = useRouter()
-  const { request, signOut } = useSession()
-  const showToast = useToast()
-  const [type, setType] = useState(driver.vehicle.type)
-  const [plate, setPlate] = useState(driver.vehicle.plate)
-  const [uploading, setUploading] = useState('')
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState('')
+function ProfileDetails({ driver }) {
+  const { signOut } = useSession()
+  const { vehicle, personal, licence } = driver
+  const alerts = driver.status === 'approved' ? approvedAlerts(driver) : []
+  const status = STATE_TEXT[driver.verification.state]
 
-  const approved = driver.status === 'approved'
-  const missing = driver.documents.filter((d) => d.status === 'missing' || d.status === 'rejected')
-  const uploaded = driver.documents.length - missing.length
-  const uploadedShare = uploaded / Math.max(driver.documents.length, 1)
-
-  const upload = async (documentType, file) => {
-    if (!file) return
-    setUploading(documentType)
-    setError('')
-    try {
-      await request(`/me/documents/${documentType}`, { method: 'POST', body: toFormData({ file }) })
-      showToast('Document uploaded')
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setUploading('')
-    }
-  }
-
-  const handleSubmit = async (event) => {
-    event.preventDefault()
-    setSaving(true)
-    setError('')
-    try {
-      if (!approved) {
-        await request('/me/vehicle', { method: 'PATCH', body: { type, plate } })
-        showToast('Profile saved')
-      }
-      navigate('/jobs')
-    } catch (err) {
-      setError(err.message)
-      setSaving(false)
-    }
-  }
+  const rows = [
+    ['Vehicle', VEHICLE_TYPES.find((v) => v.id === vehicle.type)?.label],
+    ['Number plate', vehicle.plate],
+    ['Licence valid until', licence.expiresOn && fullDate(licence.expiresOn)],
+    ['Date of birth', personal.dob && fullDate(personal.dob)],
+    ['Address', personal.complete && `${personal.address}, ${personal.city} ${personal.pincode}`],
+    ['Emergency contact', personal.emergencyPhone && `+91 ${spacedPhone(personal.emergencyPhone)}`],
+  ].filter(([, value]) => value)
 
   return (
-    <>
-      <Header title="My profile" />
-
-      <form className="screen__form" onSubmit={handleSubmit} noValidate>
-        <div className="screen__scroll stagger">
-          <div className="profile">
-            <span className="avatar avatar--large">{initials(driver.name)}</span>
-            <div>
-              <h2>{driver.name}</h2>
-              <p>+91 {spacedPhone(driver.phone)}</p>
-            </div>
-          </div>
-
-          {!approved && (
-            <div className="banner">
-              <h2>Verification in progress</h2>
-              <p>
-                {missing.length
-                  ? `${plural(missing.length, 'document')} left.`
-                  : 'All documents uploaded.'}{' '}
-                Jobs start after admin approval.
-              </p>
-            </div>
-          )}
-
-          <h2 className="section-title">Vehicle</h2>
-          <div className="vehicle">
-            <label className="field">
-              Vehicle type
-              <select value={type} disabled={approved} onChange={(e) => setType(e.target.value)}>
-                {VEHICLE_TYPES.map((option) => (
-                  <option key={option.id} value={option.id}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="field">
-              Number plate
-              <input
-                autoCapitalize="characters"
-                autoComplete="off"
-                spellCheck="false"
-                maxLength={14}
-                placeholder="MP09 AB 1234"
-                readOnly={approved}
-                value={plate}
-                onChange={(e) => {
-                  setPlate(e.target.value.toUpperCase())
-                  setError('')
-                }}
-              />
-            </label>
-          </div>
-
-          <h2 className="section-title">Documents</h2>
-          <div
-            className={missing.length ? 'progress' : 'progress progress--done'}
-            role="progressbar"
-            aria-label="Documents uploaded"
-            aria-valuemin={0}
-            aria-valuemax={driver.documents.length}
-            aria-valuenow={uploaded}
-          >
-            <span style={{ width: `${uploadedShare * 100}%` }} />
-          </div>
-          <ul className="documents">
-            {driver.documents.map((document) => (
-              <DocumentRow
-                key={document.type}
-                document={document}
-                busy={uploading === document.type}
-                disabled={Boolean(uploading)}
-                onSelect={(file) => upload(document.type, file)}
-              />
-            ))}
-          </ul>
-
-          {error && (
-            <p className="form-error" role="alert">
-              {error}
-            </p>
-          )}
-
-          {/* Clearing the session sends the app back to the login screen. */}
-          <button type="button" className="logout" onClick={signOut}>
-            Log out
-          </button>
+    <div className="screen__scroll stagger">
+      <div className="profile">
+        <span className="avatar avatar--large">{initials(driver.name)}</span>
+        <div>
+          <h2>{driver.name}</h2>
+          <p>+91 {spacedPhone(driver.phone)}</p>
         </div>
-
-        <footer className="screen__footer">
-          <button type="submit" className="button button--ink" disabled={saving || Boolean(uploading)}>
-            Save and continue
-          </button>
-        </footer>
-      </form>
-    </>
-  )
-}
-
-function DocumentRow({ document, busy, disabled, onSelect }) {
-  const { label, status, uploadedAt } = document
-  const badge = BADGES[status]
-  const needsUpload = status === 'missing' || status === 'rejected'
-
-  let detail = 'Photo or PDF'
-  if (status === 'rejected') detail = 'Rejected. Upload it again.'
-  else if (uploadedAt) detail = `Uploaded ${shortDate(dayKey(uploadedAt))}`
-
-  return (
-    <li className={needsUpload ? 'document document--missing' : 'document'}>
-      <Icon name="file" size={24} />
-      <div>
-        <h3>{label}</h3>
-        <p>{detail}</p>
       </div>
-      {needsUpload ? (
-        <label className="button button--primary document__upload" aria-disabled={disabled}>
-          {busy ? <span className="spinner" aria-label="Uploading" /> : 'Upload'}
-          <input
-            type="file"
-            className="sr-only"
-            accept="image/jpeg,image/png,image/webp,application/pdf"
-            disabled={disabled}
-            aria-label={`Upload ${label}`}
-            onChange={(e) => {
-              onSelect(e.target.files[0])
-              e.target.value = ''
-            }}
-          />
-        </label>
-      ) : (
-        <span className={`badge badge--${badge.tone}`}>{badge.label}</span>
-      )}
-    </li>
+
+      {alerts.map((alert) => (
+        <p key={alert.text} className={`status status--${alert.tone} status--compact`}>
+          {alert.text}
+        </p>
+      ))}
+
+      <Link to="/verification" className={`step-row step-row--${status.tone}`}>
+        <span className="step-row__icon">
+          <Icon name="shield" />
+        </span>
+        <span className="step-row__text">
+          <strong>Identity verification</strong>
+          <span>{status.title}</span>
+        </span>
+        <Icon name="chevron" size={16} strokeWidth={2.4} />
+      </Link>
+
+      <h2 className="section-title">Details</h2>
+      <dl className="card details">
+        {rows.map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+
+      {/* Clearing the session sends the app back to the login screen. */}
+      <button type="button" className="logout" onClick={signOut}>
+        Log out
+      </button>
+    </div>
   )
 }
