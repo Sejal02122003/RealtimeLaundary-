@@ -68,6 +68,18 @@ export default function Verify() {
           {error && (
             <p className="form__error" role="alert">
               {error}
+              {error.includes('Create one') && (
+                <>
+                  {' '}
+                  <button
+                    type="button"
+                    className="text-button"
+                    onClick={() => navigate('/signup', { replace: true })}
+                  >
+                    Sign up now ›
+                  </button>
+                </>
+              )}
             </p>
           )}
           {demoOtp && <p className="note">Demo mode: no message is sent. Use {demoOtp}.</p>}
