@@ -1,6 +1,7 @@
 import { Link, useRouter } from '../routes/router.jsx'
 import { useResource } from '../hooks/hooks.js'
 import { formatNumber, formatRupees, longDay, plural } from '../utils/utils.js'
+import Icon from '../components/Icon.jsx'
 import OrdersChart from '../components/OrdersChart.jsx'
 import { LoadState, PageHeader, Stale, Stats } from '../components/ui.jsx'
 
@@ -25,10 +26,10 @@ export default function Dashboard() {
   const change = orders.count - orders.previous
 
   const tiles = [
-    ['amber', attention.unassigned, 'Order', 'without a driver', '/orders?filter=needs-driver'],
-    ['blue', attention.pendingDrivers, 'Driver', 'awaiting approval', '/drivers'],
-    ['green', attention.withdrawals, 'Withdrawal request', '', '/finance'],
-    ['red', attention.refunds, 'Refund request', '', '/orders?filter=refunds'],
+    ['amber', 'orders', attention.unassigned, 'Order', 'without a driver', '/orders?filter=needs-driver'],
+    ['blue', 'drivers', attention.pendingDrivers, 'Driver', 'awaiting approval', '/drivers'],
+    ['green', 'finance', attention.withdrawals, 'Withdrawal request', '', '/finance'],
+    ['red', 'refund', attention.refunds, 'Refund request', '', '/orders?filter=refunds'],
   ]
 
   return (
@@ -53,28 +54,33 @@ export default function Dashboard() {
       <Stats
         items={[
           {
+            icon: 'orders',
             label: heading('Orders', text.suffix),
             value: formatNumber(orders.count),
             note: `${change >= 0 ? '▲' : '▼'} ${formatNumber(Math.abs(change))} vs ${text.versus}`,
             noteTone: change >= 0 ? 'is-up' : 'is-down',
           },
           {
+            icon: 'rupee',
             label: heading('Revenue', text.suffix),
             value: formatRupees(revenue.total),
             note: `Online ${formatRupees(revenue.online)} · COD ${formatRupees(revenue.cod)}`,
           },
           {
+            icon: 'customers',
             label: 'Customers',
             value: formatNumber(customers.total),
             note: `${formatNumber(customers.joined)} joined ${text.joined}`,
           },
           {
+            icon: 'drivers',
             label: 'Drivers online',
             value: drivers.online,
             suffix: `of ${drivers.total}`,
             note: `${drivers.free} free right now`,
           },
           {
+            icon: 'referrals',
             label: 'Commissions this month',
             value: formatRupees(commissions.month),
             note: plural(commissions.referrals, 'new referral'),
@@ -85,12 +91,14 @@ export default function Dashboard() {
       <section className="card attention">
         <h2>Needs your attention</h2>
         <div>
-          {tiles.map(([tone, count, noun, rest, to]) => (
+          {tiles.map(([tone, icon, count, noun, rest, to]) => (
             <Link key={noun} to={to} className={`attention__tile attention__tile--${tone}`}>
+              <Icon name={icon} size={26} />
               <strong>{count}</strong>
               <span>
-                {noun}
-                {count === 1 ? '' : 's'} {rest} ›
+                {[count === 1 ? noun : `${noun}s`, rest].filter(Boolean).join(' ')}
+                {/* A non-breaking space keeps the arrow with the last word. */}
+                {' ›'}
               </span>
             </Link>
           ))}

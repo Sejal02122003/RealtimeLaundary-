@@ -27,9 +27,12 @@ export default function Login() {
   return (
     <main className="login">
       <form className="login__card form" onSubmit={handleSubmit}>
-        <div>
+        <div className="login__brand">
+          <span className="brand-mark" aria-hidden="true">
+            F
+          </span>
           <h1>FreshFold</h1>
-          <p>Admin panel</p>
+          <p>Sign in to the admin panel</p>
         </div>
         <label className="field">
           Email

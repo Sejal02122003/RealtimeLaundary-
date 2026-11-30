@@ -1,4 +1,5 @@
 /* Small pieces shared by the admin pages. */
+import Icon from './Icon.jsx'
 
 export function PageHeader({ title, subtitle, children }) {
   return (
@@ -44,9 +45,16 @@ export function Toggle({ on, label, ...props }) {
 export function Stats({ items }) {
   return (
     <dl className="stats" style={{ '--columns': items.length }}>
-      {items.map(({ label, value, suffix, note, noteTone }) => (
+      {items.map(({ label, value, suffix, note, noteTone, icon }) => (
         <div key={label} className="card">
-          <dt>{label}</dt>
+          <dt>
+            {icon && (
+              <span className="stats__icon">
+                <Icon name={icon} size={22} />
+              </span>
+            )}
+            {label}
+          </dt>
           <dd>
             {value}
             {suffix && <small> {suffix}</small>}
