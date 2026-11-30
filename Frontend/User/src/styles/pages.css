@@ -1410,3 +1410,31 @@
     overflow: visible;
   }
 }
+
+/* ---------- Zones and live tracking ---------- */
+.note--warn {
+  background: #fff4e0;
+  color: #8a5300;
+}
+
+.current-location {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  margin: 10px 0;
+}
+
+.tracking {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 14px;
+}
+
+.tracking h2 {
+  font-size: 14px;
+  font-weight: 700;
+}

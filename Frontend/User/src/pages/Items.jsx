@@ -1,13 +1,17 @@
 import { useEffect, useRef } from 'react'
 import { useRouter } from '../routes/router.jsx'
-import { useStore } from '../context/store.jsx'
+import { useArea, useDefaultAddress, useStore } from '../context/store.jsx'
 import { CATEGORIES } from '../data/data.js'
 import { formatRupees, priceCart } from '../utils/utils.js'
 import FlowHeader from '../components/FlowHeader.jsx'
 
 export default function Items() {
   const { navigate } = useRouter()
-  const { booking, catalog, actions, reload } = useStore()
+  const { booking, catalog, customer, actions, reload } = useStore()
+  const defaultAddress = useDefaultAddress()
+  const area = useArea(
+    customer.addresses.find((a) => a.id === booking.addressId) ?? defaultAddress,
+  )
   const activeChip = useRef(null)
 
   // Fetches the latest prices each time the list is opened.
@@ -18,7 +22,7 @@ export default function Items() {
   const sold = CATEGORIES.filter((c) => catalog.services.some((s) => s.category === c.id))
   const category = sold.find((c) => c.id === booking.category) ?? sold[0]
   const { count, subtotal } = priceCart(booking.cart, catalog.services)
-  const short = catalog.rules.minOrder - subtotal
+  const short = area.minOrder - subtotal
 
   useEffect(() => {
     activeChip.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })

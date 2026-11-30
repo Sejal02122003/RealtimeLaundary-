@@ -66,6 +66,14 @@ const orderSchema = new mongoose.Schema({
   area: { type: String, required: true },
   // The map pin of the address, if the customer set one.
   location: { type: new mongoose.Schema({ lat: Number, lng: Number }, { _id: false }) },
+  // The service zone of the address when the order was placed.
+  zone: { type: new mongoose.Schema({ id: mongoose.Schema.Types.ObjectId, name: String }, { _id: false }) },
+  outsideZone: { type: Boolean, default: false },
+  // The customer's live position, shared with the driver during a trip.
+  liveLocation: {
+    type: new mongoose.Schema({ lat: Number, lng: Number, accuracy: Number, at: Date }, { _id: false }),
+    default: undefined,
+  },
   service: { type: String, required: true },
   pieces: { type: Number, required: true },
   items: [itemSchema],

@@ -39,6 +39,12 @@ Run `npm run seed:demo` again to reset the demo data. It replaces demo records o
 
 Trip fees and commission are set by the admin. A trip pays a rate per kilometre, measured one way between the shop and the customer. Each request shows what the driver will receive, and *History* shows fees, commission, GST, the amount waiting to be paid and past payments. Payments are made outside the app and recorded by the admin.
 
+## Live location and requests
+
+While a driver is online, the app sends their position every 15 seconds. The nearest driver in the order's zone, or within the search radius, is offered each trip and has a set time to answer. The app must stay open: browsers stop sharing location when it is closed or the screen is off. Phones need an `https` address (`localhost` is the only exception).
+
+A driver sees the customer's live position on a trip when the customer chooses to share it.
+
 ## Identity verification
 
 | Step | What the driver gives |
@@ -79,6 +85,7 @@ All routes are under `/api/driver`. Everything except `auth/otp`, `auth/login` a
 | `GET me/documents/:type/:side` | The driver's own `front` or `back` file |
 | `POST me/submit` | Send for verification, with `consent: true` |
 | `PATCH me/online` | Online switch |
+| `POST me/location` | Live position while online; returns the current zone |
 | `GET jobs/dashboard`, `jobs/:id` | Today's jobs, one job |
 | `POST jobs/:id/accept`, `decline` | Answer a new request |
 | `POST jobs/:id/complete` | Photo, customer OTP and count or cash |

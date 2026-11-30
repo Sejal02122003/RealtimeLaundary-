@@ -1,8 +1,14 @@
 const express = require('express');
 const { Order, STAGE } = require('../../models/Order');
 const { Service, SERVICE_CATEGORIES } = require('../../models/Catalog');
+const { Job } = require('../../models/Job');
+const { Driver } = require('../../models/Driver');
 const { getSettings } = require('../../models/Settings');
-const { quote, placeOrder } = require('../../services/checkout');
+const { quote, placeOrder, findAddress } = require('../../services/checkout');
+const { activeZones, placeIn, rulesFor } = require('../../services/zones');
+const { hasPoint } = require('../../services/distance');
+const { isFresh, readPoint } = require('../../services/location');
+const { dayKey } = require('../../utils/time');
 const { cancelOrder } = require('../../services/orders');
 const { billView, invoiceView } = require('../../services/invoices');
 const { HttpError, text } = require('../../utils/http');
@@ -11,11 +17,30 @@ const LIST_LIMIT = 100;
 
 const router = express.Router();
 
-router.get('/catalog', async (_req, res) => {
-  const [services, settings] = await Promise.all([
+const openSlots = (slots) =>
+  slots.filter((s) => s.open).map(({ id, label, start }) => ({ id, label, start }));
+
+router.get('/catalog', async (req, res) => {
+  const [services, settings, zones] = await Promise.all([
     Service.find({ available: true }).sort({ _id: 1 }),
     getSettings(),
+    activeZones(),
   ]);
+  // Minimum order and pickup times for each saved address, by its zone.
+  const areas = req.customer.addresses.map((address) => {
+    const { zone, outside } = placeIn(zones, address.location);
+    const rules = rulesFor(settings, zone);
+    return [
+      address.id,
+      {
+        zone: zone?.name ?? null,
+        outside,
+        pinned: hasPoint(address.location),
+        minOrder: rules.minOrder,
+        slots: openSlots(rules.slots),
+      },
+    ];
+  });
   res.json({
     categories: SERVICE_CATEGORIES,
     services: services.map((s) => ({
@@ -25,19 +50,30 @@ router.get('/catalog', async (_req, res) => {
       unit: s.pricingModel,
       price: s.price,
     })),
-    slots: settings.slots.filter((s) => s.open).map(({ id, label, start }) => ({ id, label, start })),
+    slots: openSlots(settings.slots),
     rules: {
       minOrder: settings.orderRules.minOrder,
       codEnabled: settings.orderRules.codEnabled,
     },
+    areas: Object.fromEntries(areas),
   });
 });
 
+/** Whether a spot on the map is served, shown while adding an address. */
+router.get('/zones/check', async (req, res) => {
+  const point = readPoint({ lat: Number(req.query.lat), lng: Number(req.query.lng) });
+  const zones = await activeZones();
+  const { zone } = placeIn(zones, point);
+  res.json({ inUse: zones.length > 0, zone: zone?.name ?? null });
+});
+
 router.post('/quote', async (req, res) => {
-  const { items, bill } = await quote(req.customer, req.body?.items);
+  const address = findAddress(req.customer, req.body?.addressId);
+  const { items, bill, rules, slots, zone, outside } = await quote(req.customer, req.body?.items, address);
   res.json({
     items: items.map(({ serviceId, name, qty, amount }) => ({ id: serviceId, name, qty, amount })),
     bill: { ...bill, gst: { ...bill.gst, seller: undefined } },
+    area: { zone: zone?.name ?? null, outside, minOrder: rules.minOrder, slots: openSlots(slots) },
   });
 });
 
@@ -68,6 +104,8 @@ function view(order, slots) {
     slotLabel: slots.find((s) => s.id === order.pickupSlot)?.label ?? '',
     address: order.address,
     area: order.area,
+    zone: order.zone?.name ?? null,
+    outsideZone: order.outsideZone,
     driverName: order.driverName,
     // Only the code for the next hand-over is shown.
     otp:
@@ -109,6 +147,50 @@ router.post('/orders', async (req, res) => {
 
 router.get('/orders/:code', async (req, res) => {
   await respond(res, await findOrder(req));
+});
+
+/** The trip a driver is on for this order today, if any. */
+const liveTrip = (order) =>
+  order.cancelled
+    ? null
+    : Job.findOne({ orderId: order.code, status: 'assigned', day: { $lte: dayKey() } });
+
+/** Where the driver is, while they are on the way to this customer. */
+router.get('/orders/:code/tracking', async (req, res) => {
+  const order = await findOrder(req);
+  const job = await liveTrip(order);
+  if (!job) return res.json({ trip: null });
+
+  const driver = await Driver.findById(job.driver).select('name phone location');
+  const live = isFresh(driver?.location);
+  const point = (place) => (hasPoint(place) ? { lat: place.lat, lng: place.lng } : null);
+  return res.json({
+    trip: {
+      type: job.type,
+      driver: {
+        name: driver?.name ?? order.driverName,
+        phone: driver?.phone,
+        location: live ? point(driver.location) : null,
+      },
+      destination: point(order.location),
+      sharing: isFresh(order.liveLocation),
+    },
+  });
+});
+
+/** The customer shares their live position with the driver on the way. */
+router.post('/orders/:code/location', async (req, res) => {
+  const order = await findOrder(req);
+  if (!(await liveTrip(order))) throw new HttpError(409, 'No driver is on the way right now');
+  const location = { ...readPoint(req.body), at: new Date() };
+  await Order.updateOne({ _id: order._id }, { liveLocation: location });
+  res.status(204).end();
+});
+
+router.delete('/orders/:code/location', async (req, res) => {
+  const order = await findOrder(req);
+  await Order.updateOne({ _id: order._id }, { $unset: { liveLocation: 1 } });
+  res.status(204).end();
 });
 
 router.get('/orders/:code/invoice', async (req, res) => {

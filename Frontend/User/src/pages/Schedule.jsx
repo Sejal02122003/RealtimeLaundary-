@@ -1,28 +1,95 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Redirect, useRouter } from '../routes/router.jsx'
-import { useDefaultAddress, useStore } from '../context/store.jsx'
-import { getSchedule, priceCart } from '../utils/utils.js'
+import { useArea, useDefaultAddress, useStore } from '../context/store.jsx'
+import { describePosition, getPosition, metresBetween } from '../api/geo.js'
+import { formatRupees, getSchedule, priceCart } from '../utils/utils.js'
+import AreaNote from '../components/AreaNote.jsx'
 import AddressForm from '../components/AddressForm.jsx'
 import FlowHeader from '../components/FlowHeader.jsx'
 import Icon from '../components/Icon.jsx'
 import Sheet from '../components/Sheet.jsx'
 
+// A saved address this close counts as where the customer is.
+const SAME_PLACE_METRES = 100
+
 export default function Schedule() {
   const { navigate } = useRouter()
-  const { booking, catalog, customer, actions } = useStore()
+  const { booking, catalog, customer, actions, request, reload } = useStore()
   const defaultAddress = useDefaultAddress()
   const [sheet, setSheet] = useState(null)
   const [emptyCart] = useState(() => priceCart(booking.cart, catalog.services).count === 0)
 
+  const [detect, setDetect] = useState({ busy: false, message: '' })
+  // Set once the customer picks an address, so detection does not replace it.
+  const chosen = useRef(booking.addressChosen)
+  const detected = useRef(false)
+  const address = customer.addresses.find((a) => a.id === booking.addressId) ?? defaultAddress
+  const area = useArea(address)
+
+  const choose = (addressId) => {
+    chosen.current = true
+    actions.setBooking({ addressId, addressChosen: true })
+    setSheet(null)
+  }
+
+  /** Makes where the customer is now the pickup address. */
+  const detectLocation = async ({ automatic = false } = {}) => {
+    if (!automatic) chosen.current = false
+    setDetect({ busy: true, message: 'Finding your current location…' })
+    try {
+      const location = await getPosition()
+      const near = customer.addresses.find(
+        (a) =>
+          a.location &&
+          a.label !== 'Current location' &&
+          metresBetween(a.location, location) <= SAME_PLACE_METRES,
+      )
+      let addressId = near?.id
+      if (!addressId) {
+        const fields = await describePosition(location)
+        const saved = await request('/me/addresses/current', {
+          method: 'POST',
+          body: { ...fields, location },
+        })
+        addressId = saved.addressId
+        await reload()
+      }
+      if (chosen.current) return setDetect({ busy: false, message: '' })
+      actions.setBooking({ addressId, addressChosen: false })
+      setDetect({
+        busy: false,
+        message: near
+          ? `You are at ${near.label}, so pickup is set there.`
+          : 'Pickup is set to where you are now. Add your flat number in the instructions.',
+      })
+    } catch (err) {
+      setDetect({ busy: false, message: `${err.message} Choose a saved address.` })
+    }
+    return undefined
+  }
+
+  useEffect(() => {
+    // Zones and pickup times may have changed.
+    reload()
+    if (emptyCart || chosen.current || detected.current) return
+    detected.current = true
+    detectLocation({ automatic: true })
+    // Runs once, when the screen opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   if (emptyCart) return <Redirect to="/home" />
 
-  const address = customer.addresses.find((a) => a.id === booking.addressId) ?? defaultAddress
-  const { days, slots, date, slot } = getSchedule(booking, catalog.slots)
+  const { days, slots, date, slot } = getSchedule(booking, area.slots)
+  const short = area.minOrder - priceCart(booking.cart, catalog.services).subtotal
 
-  const review = () =>
+  const review = () => {
+    // A late detection must not change the address under review.
+    chosen.current = true
     navigate('/review', {
       onUpdate: () => actions.setBooking({ date, slot: slot.id, addressId: address.id }),
     })
+  }
 
   return (
     <main className="screen">
@@ -40,6 +107,22 @@ export default function Schedule() {
             {address ? 'Change' : 'Add'}
           </button>
         </section>
+
+        <button
+          type="button"
+          className="soft-button current-location"
+          disabled={detect.busy}
+          onClick={() => detectLocation()}
+        >
+          <Icon name="pin" size={18} />
+          {detect.busy ? 'Finding you…' : 'Pick up from my current location'}
+        </button>
+        {detect.message && (
+          <p className="muted" role="status">
+            {detect.message}
+          </p>
+        )}
+        {address && <AreaNote area={area} />}
 
         <h2 className="section-title">Pickup day</h2>
         <div className="days" role="group" aria-label="Pickup day">
@@ -94,8 +177,17 @@ export default function Schedule() {
       </div>
 
       <footer className="screen__footer">
-        <button type="button" className="primary-button" disabled={!address || !slot} onClick={review}>
-          {address ? 'Review order' : 'Add an address to continue'}
+        <button
+          type="button"
+          className="primary-button"
+          disabled={!address || !slot || short > 0}
+          onClick={review}
+        >
+          {!address
+            ? 'Add an address to continue'
+            : short > 0
+              ? `Add ${formatRupees(short)} more for this area`
+              : 'Review order'}
         </button>
       </footer>
 
@@ -105,7 +197,7 @@ export default function Schedule() {
         onClose={() => setSheet(null)}
       >
         {sheet === 'new' ? (
-          <AddressForm onSaved={() => setSheet(null)} />
+          <AddressForm onSaved={choose} />
         ) : (
           <div className="choices">
             {customer.addresses.map((a) => (
@@ -114,10 +206,7 @@ export default function Schedule() {
                 type="button"
                 className="choice"
                 aria-pressed={a.id === address?.id}
-                onClick={() => {
-                  actions.setBooking({ addressId: a.id })
-                  setSheet(null)
-                }}
+                onClick={() => choose(a.id)}
               >
                 <strong>{a.label}</strong>
                 <small>{a.line}</small>

@@ -220,6 +220,7 @@ router.post('/:id/active', async (req, res) => {
 
   driver.status = req.body.active ? 'approved' : 'blocked';
   driver.online = false;
+  driver.location = undefined;
   verification.record(driver, req.admin.email, req.body.active ? 'Activated' : 'Deactivated');
   await driver.save();
 

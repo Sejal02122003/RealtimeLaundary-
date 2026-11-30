@@ -7,6 +7,8 @@ const LINKS = [
   ['/orders', 'Orders', 'orders'],
   ['/customers', 'Customers', 'customers'],
   ['/drivers', 'Drivers', 'drivers'],
+  ['/live', 'Live map & dispatch', 'live'],
+  ['/zones', 'Service zones', 'zones'],
   ['/services', 'Services & pricing', 'services'],
   ['/banners', 'Banners', 'banners'],
   ['/billing', 'Fees, GST & commission', 'billing'],

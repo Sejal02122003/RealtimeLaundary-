@@ -3,6 +3,8 @@ const { VEHICLE_TYPES } = require('../../models/Driver');
 const { requireApproved } = require('../../middleware/auth');
 const { documentUpload } = require('../../middleware/upload');
 const verification = require('../../services/verification');
+const { activeZones, placeIn } = require('../../services/zones');
+const { readPoint } = require('../../services/location');
 const { checkFile, saveFile, removeFile } = require('../../utils/files');
 const { sendUpload } = require('../../utils/sendUpload');
 const { HttpError, text } = require('../../utils/http');
@@ -127,8 +129,20 @@ router.patch('/online', requireApproved, async (req, res) => {
     throw new HttpError(409, 'Your driving licence has expired. Upload the renewed licence.');
   }
   req.driver.online = req.body.online;
+  // Offline drivers are not followed.
+  if (!req.body.online) req.driver.location = undefined;
   await req.driver.save();
   respond(req, res);
+});
+
+/** The live position, sent every few seconds while online. */
+router.post('/location', requireApproved, async (req, res) => {
+  if (!req.driver.online) throw new HttpError(409, 'Go online to share your location');
+  const location = { ...readPoint(req.body), at: new Date() };
+  // Only while still online, in case the driver has just switched off.
+  await req.driver.constructor.updateOne({ _id: req.driver._id, online: true }, { location });
+  const zones = await activeZones();
+  res.json({ inUse: zones.length > 0, zone: placeIn(zones, location).zone?.name ?? null });
 });
 
 module.exports = router;

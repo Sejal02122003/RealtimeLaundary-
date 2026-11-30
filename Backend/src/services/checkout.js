@@ -7,6 +7,7 @@ const { Counter, nextNumber } = require('../models/Counter');
 const { getSettings } = require('../models/Settings');
 const { computeBill, bestOffer } = require('./billing');
 const { moveMoney } = require('./wallet');
+const { activeZones, placeIn, rulesFor } = require('./zones');
 const { dayKey, atTime, addDays } = require('../utils/time');
 const { HttpError, text } = require('../utils/http');
 
@@ -45,18 +46,29 @@ async function readItems(input) {
   }));
 }
 
-async function quote(customer, input) {
+/** Charges, minimum order and pickup times follow the zone of `address`. */
+async function quote(customer, input, address) {
   const items = await readItems(input);
   const subtotal = items.reduce((sum, item) => sum + item.amount, 0);
-  const [settings, offers, hasOrdered] = await Promise.all([
+  const [settings, zones, offers, hasOrdered] = await Promise.all([
     getSettings(),
+    activeZones(),
     Offer.find({ active: true }),
     Order.exists({ customer: customer._id, cancelled: false }),
   ]);
-  const { billing } = settings.toObject();
-  const bill = computeBill({ subtotal, billing, offer: bestOffer(offers, subtotal, !hasOrdered) });
-  return { items, bill, rules: settings.orderRules, slots: settings.slots };
+  const { zone, outside } = address ? placeIn(zones, address.location) : { zone: null, outside: false };
+  const rules = rulesFor(settings, zone);
+  const bill = computeBill({
+    subtotal,
+    billing: rules.billing,
+    offer: bestOffer(offers, subtotal, !hasOrdered),
+  });
+  return { items, bill, rules, slots: rules.slots, zone, outside };
 }
+
+/** The customer's saved address with this id, or null. */
+const findAddress = (customer, id) =>
+  customer.addresses.id(mongoose.isValidObjectId(id) ? id : null);
 
 function readSchedule(body, slots) {
   const today = dayKey();
@@ -88,7 +100,8 @@ function serviceName(items) {
 const otp = () => String(crypto.randomInt(0, 10000)).padStart(4, '0');
 
 async function placeOrder(customer, body) {
-  const { items, bill, rules, slots } = await quote(customer, body?.items);
+  const address = findAddress(customer, body?.addressId);
+  const { items, bill, rules, slots, zone, outside } = await quote(customer, body?.items, address);
   if (bill.subtotal < rules.minOrder) {
     throw new HttpError(400, `The minimum order is ₹${rules.minOrder}`);
   }
@@ -103,7 +116,6 @@ async function placeOrder(customer, body) {
     throw new HttpError(409, 'Cash on delivery is not available');
   }
 
-  const address = customer.addresses.id(mongoose.isValidObjectId(body?.addressId) ? body.addressId : null);
   if (!address) throw new HttpError(400, 'Choose an address');
   const instructions = text(body?.instructions);
   if (instructions.length > 200) throw new HttpError(400, 'Instructions can have up to 200 characters');
@@ -119,6 +131,8 @@ async function placeOrder(customer, body) {
     address: address.line,
     area: address.area,
     location: address.location,
+    zone: zone ? { id: zone._id, name: zone.name } : undefined,
+    outsideZone: outside,
     service: serviceName(items),
     pieces: items.reduce((sum, item) => sum + item.qty, 0),
     items,
@@ -148,4 +162,4 @@ async function placeOrder(customer, body) {
   }
 }
 
-module.exports = { quote, placeOrder };
+module.exports = { quote, placeOrder, findAddress };

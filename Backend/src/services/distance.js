@@ -3,6 +3,8 @@
  * when GOOGLE_MAPS_SERVER_KEY is set. If that is missing or fails, the straight
  * line between the two map pins is stretched to allow for roads.
  */
+const { HttpError, text } = require('../utils/http');
+
 const ROUTES_URL = 'https://routes.googleapis.com/directions/v2:computeRoutes';
 const TIMEOUT_MS = 5000;
 const ROAD_FACTOR = 1.3;
@@ -76,4 +78,17 @@ async function tripDistance(shop, customer) {
   return pinned ? within(straightLineKm(shop, customer.location) * ROAD_FACTOR, 'estimate') : null;
 }
 
-module.exports = { tripDistance, hasPoint, hasRoadKey, MAX_TRIP_KM };
+/** A shop's map position from a form, or only its address if none was given. */
+function readShop(input) {
+  const address = text(input?.address);
+  if (address.length > 200) throw new HttpError(400, 'The shop address is too long');
+  const [lat, lng] = ['lat', 'lng'].map((key) => String(input?.[key] ?? '').trim());
+  if (!lat && !lng) return { address };
+  const point = { lat: Number(lat), lng: Number(lng) };
+  if (!lat || !lng || !(Math.abs(point.lat) <= 90) || !(Math.abs(point.lng) <= 180)) {
+    throw new HttpError(400, 'Enter both the shop latitude and longitude correctly');
+  }
+  return { address, ...point };
+}
+
+module.exports = { tripDistance, straightLineKm, readShop, hasPoint, hasRoadKey, MAX_TRIP_KM };

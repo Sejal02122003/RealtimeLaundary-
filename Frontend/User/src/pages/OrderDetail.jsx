@@ -9,6 +9,7 @@ import FlowHeader from '../components/FlowHeader.jsx'
 import Icon from '../components/Icon.jsx'
 import LoadState from '../components/LoadState.jsx'
 import Sheet from '../components/Sheet.jsx'
+import Tracking from '../components/Tracking.jsx'
 import { useToast } from '../components/Toast.jsx'
 
 const OTP_TEXT = {
@@ -95,6 +96,14 @@ function Order({ order, reload, onBack }) {
             {formatRupees(order.refunded)} was refunded to your wallet.
           </p>
         )}
+
+        {isActive && order.outsideZone && (
+          <p className="note note--warn">
+            This address is outside our service areas. Our team will confirm your driver.
+          </p>
+        )}
+
+        {isActive && <Tracking code={order.code} />}
 
         {isActive && (
           <section className="card partner">

@@ -5,6 +5,12 @@ const { Job } = require('../../models/Job');
 const { Driver } = require('../../models/Driver');
 const orders = require('../../services/orders');
 const { driverStats } = require('../../services/driverStats');
+const { Zone } = require('../../models/Zone');
+const { getSettings } = require('../../models/Settings');
+const dispatch = require('../../services/dispatch');
+const { rulesFor } = require('../../services/zones');
+const { hasPoint, straightLineKm } = require('../../services/distance');
+const { isFresh } = require('../../services/location');
 const { licenceExpiry } = require('../../services/verification');
 const { billView, invoiceView } = require('../../services/invoices');
 const { MAX_TRIP_KM } = require('../../services/distance');
@@ -30,11 +36,42 @@ async function listFilter(filter) {
       return { cancelled: false, stage: STAGE.OUT_FOR_DELIVERY };
     case 'delivered':
       return { cancelled: false, stage: STAGE.DELIVERED };
+    case 'outside-zone':
+      return { outsideZone: true, cancelled: false, stage: { $lt: STAGE.DELIVERED } };
     case 'refunds':
       return { refundRequest: { $ne: null } };
     default:
       return {};
   }
+}
+
+/**
+ * Online drivers, nearest first. The distance is to where the next trip starts:
+ * the customer for a pickup, the shop for a delivery.
+ */
+async function driverChoices(order, drivers, statsFor) {
+  const [settings, zone] = await Promise.all([
+    getSettings(),
+    order.zone?.id ? Zone.findById(order.zone.id) : null,
+  ]);
+  const target =
+    orders.legFor(order) === 'delivery' ? rulesFor(settings, zone).billing.shop : order.location;
+
+  return drivers
+    .filter((driver) => !licenceExpiry(driver).expired)
+    .map((driver) => ({
+      id: driver.id,
+      name: driver.name,
+      jobs: statsFor(driver._id).openJobs,
+      km:
+        hasPoint(target) && isFresh(driver.location)
+          ? Math.round(straightLineKm(target, driver.location) * 10) / 10
+          : null,
+    }))
+    .sort(
+      (a, b) =>
+        (a.km ?? Infinity) - (b.km ?? Infinity) || a.jobs - b.jobs || a.name.localeCompare(b.name),
+    );
 }
 
 /** The driver shown against an order: nobody if the next trip is still unassigned. */
@@ -52,6 +89,8 @@ const summary = (order, covered) => ({
   stage: order.stage,
   cancelled: order.cancelled,
   driverName: shownDriver(order, covered),
+  zone: order.zone?.name ?? '',
+  outsideZone: order.outsideZone,
 });
 
 router.get('/', async (req, res) => {
@@ -105,8 +144,12 @@ async function detail(order) {
     refundRequest: order.refundRequest,
     // Which trip a driver can be assigned to now, and the state of the current one.
     leg: orders.legFor(order),
+    // Why a driver has or has not been found automatically.
+    dispatch: openJob ? null : await dispatch.describe(order),
     openJob: openJob
       ? {
+          auto: openJob.auto,
+          offerExpiresAt: openJob.offerExpiresAt ?? null,
           type: openJob.type,
           status: openJob.status,
           driverId: openJob.driver,
@@ -120,10 +163,7 @@ async function detail(order) {
         jobs.some((job) => job.type === type && job.status === 'done' && job.photo),
       ]),
     ),
-    drivers: drivers
-      .filter((driver) => !licenceExpiry(driver).expired)
-      .map((driver) => ({ id: driver.id, name: driver.name, jobs: statsFor(driver._id).openJobs }))
-      .sort((a, b) => a.jobs - b.jobs || a.name.localeCompare(b.name)),
+    drivers: await driverChoices(order, drivers, statsFor),
   };
 }
 
@@ -157,6 +197,12 @@ router.post('/:code/assign', async (req, res) => {
     throw new HttpError(409, "This driver's licence has expired");
   }
   await orders.assignDriver(order, driver, { distanceKm: typedDistance(req.body?.distanceKm) });
+  await respond(res, order.code);
+});
+
+router.post('/:code/dispatch', async (req, res) => {
+  const order = await findOrder(req.params.code);
+  await dispatch.dispatchNow(order);
   await respond(res, order.code);
 });
 

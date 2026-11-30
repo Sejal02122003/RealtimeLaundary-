@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Redirect, useRouter } from '../routes/router.jsx'
-import { useStore } from '../context/store.jsx'
+import { useArea, useStore } from '../context/store.jsx'
 import { useResource } from '../hooks/useResource.js'
 import { PAYMENT_METHODS } from '../data/data.js'
 import { formatRupees, getSchedule, longDate, priceCart } from '../utils/utils.js'
 import Bill from '../components/Bill.jsx'
+import AreaNote from '../components/AreaNote.jsx'
 import FlowHeader from '../components/FlowHeader.jsx'
 import LoadState from '../components/LoadState.jsx'
 
@@ -19,15 +20,20 @@ export default function Review() {
   // Kept as it was on arrival: placing the order empties the basket.
   const [cart] = useState(() => priceCart(booking.cart, catalog.services))
 
+  const address = customer.addresses.find((a) => a.id === booking.addressId)
+  const area = useArea(address)
+
   const loadQuote = useCallback(async () => {
     setQuote((q) => ({ ...q, error: null }))
     try {
       const items = cart.lines.map(({ id, qty }) => ({ id, qty }))
-      setQuote({ data: await request('/quote', { method: 'POST', body: { items } }), error: null })
+      // Charges depend on the zone of the pickup address.
+      const body = { items, addressId: booking.addressId }
+      setQuote({ data: await request('/quote', { method: 'POST', body }), error: null })
     } catch (err) {
       setQuote({ data: null, error: err })
     }
-  }, [cart, request])
+  }, [cart, booking.addressId, request])
 
   useEffect(() => {
     if (cart.count) loadQuote()
@@ -35,8 +41,7 @@ export default function Review() {
 
   if (!cart.count) return <Redirect to="/home" />
 
-  const address = customer.addresses.find((a) => a.id === booking.addressId)
-  const { date, slot, deliveryDate } = getSchedule(booking, catalog.slots)
+  const { date, slot, deliveryDate } = getSchedule(booking, area.slots)
   if (!address || !slot) return <Redirect to="/schedule" />
 
   const bill = quote.data?.bill
@@ -88,6 +93,8 @@ export default function Review() {
             Delivery: {longDate(deliveryDate)} · {address.label}, {address.area}
           </p>
         </section>
+
+        <AreaNote area={area} />
 
         {!bill ? (
           <LoadState error={quote.error} onRetry={loadQuote} />

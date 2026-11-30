@@ -1,6 +1,8 @@
 const express = require('express');
 const mongoose = require('mongoose');
 const { Job } = require('../../models/Job');
+const { Order } = require('../../models/Order');
+const { isFresh } = require('../../services/location');
 const { upload } = require('../../middleware/upload');
 const { syncFromJob } = require('../../services/orders');
 const { licenceExpiry } = require('../../services/verification');
@@ -21,6 +23,11 @@ router.param('id', (req, _res, next, id) => {
 
 const ownJob = (req) => ({ _id: req.params.id, driver: req.driver._id });
 
+/** Leaves out automatic requests whose time to answer has passed. */
+const stillOpen = () => ({
+  $or: [{ offerExpiresAt: null }, { offerExpiresAt: { $gt: new Date() } }],
+});
+
 async function findAssignedJob(req) {
   const job = await Job.findOne(ownJob(req));
   if (!job) throw new HttpError(404, 'Job not found');
@@ -40,7 +47,9 @@ router.get('/dashboard', async (req, res) => {
     Job.find({ driver, status: 'assigned' }).sort({ dueAt: 1 }),
     Job.countDocuments({ driver, status: 'done', closedAt: closedToday }),
     Job.countDocuments({ driver, status: 'missed', closedAt: closedToday }),
-    req.driver.online ? Job.findOne({ driver, status: 'offered' }).sort({ createdAt: 1 }) : null,
+    req.driver.online
+      ? Job.findOne({ driver, status: 'offered', ...stillOpen() }).sort({ createdAt: 1 })
+      : null,
   ]);
 
   const ofType = (type) => open.filter((job) => job.type === type).map((job) => job.toClient());
@@ -58,11 +67,20 @@ router.get('/dashboard', async (req, res) => {
 router.get('/:id', async (req, res) => {
   const job = await Job.findOne(ownJob(req));
   if (!job) throw new HttpError(404, 'Job not found');
-  res.json({ job: job.toClient() });
+  // The customer's live position, only while this driver is on the trip.
+  let customerLive = null;
+  if (job.status === 'assigned') {
+    const order = await Order.findOne({ code: job.orderId }).select('liveLocation');
+    if (isFresh(order?.liveLocation)) {
+      const { lat, lng, at } = order.liveLocation;
+      customerLive = { lat, lng, at };
+    }
+  }
+  res.json({ job: job.toClient(), customerLive });
 });
 
 async function answerOffer(req, update) {
-  const job = await Job.findOneAndUpdate({ ...ownJob(req), status: 'offered' }, update, {
+  const job = await Job.findOneAndUpdate({ ...ownJob(req), status: 'offered', ...stillOpen() }, update, {
     returnDocument: 'after',
   });
   if (!job) throw new HttpError(409, 'This request is no longer available');

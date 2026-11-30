@@ -50,6 +50,22 @@ Distances use Google road distance when `GOOGLE_MAPS_SERVER_KEY` is set in `Back
 
 The money rules are in `Backend/src/services/billing.js`.
 
+## Service zones and live dispatch
+
+**Service zones:** draw each area on the map. A zone can have its own delivery fee, minimum order, driver rates per km, shop and pickup times; anything left empty follows the general setting. Where zones overlap, the smaller one applies. Orders from addresses outside every zone (or without a map pin) are accepted, marked *Outside*, and assigned by hand. With no zones, nothing is marked.
+
+**Automatic assignment** (Live map & dispatch): each trip is offered to the nearest online driver with a live location who is inside the order's zone or the search radius. Distance is measured to the customer for pickups and to the shop for deliveries. A declined or unanswered request goes to the next driver; an unanswered driver is asked again after 10 minutes.
+
+| Setting | Default |
+| --- | --- |
+| Search radius | 5 km |
+| Time to answer | 120 seconds |
+| Search starts before the pickup time (on the pickup or delivery day) | 60 minutes |
+
+The order panel says why a driver has not been found, and **Send to nearest driver now** skips the wait. A trip reported as missed is not re-sent automatically. The rules are in `Backend/src/services/dispatch.js`; the server checks every 10 seconds, so run one copy of the backend.
+
+Live positions come from the apps, over HTTPS or `localhost`, only while they are open. A position older than 2 minutes is ignored.
+
 ## Verifying drivers
 
 Open a driver from the Drivers page. For each document, view the photos, tick the checks and choose **Verify**, or **Reject** with a reason the driver sees. Then:
@@ -82,7 +98,6 @@ Nothing is calculated until the rules are saved on the Referral network page. Af
 - **Online payment:** there is no payment gateway, so customers pay by cash on delivery or wallet.
 - **Push notifications:** messages and the automatic switches are saved, but nothing is delivered to phones.
 - **Payments:** approving a withdrawal updates the wallet and records the payout. Send the money separately.
-- **Driver distance:** drivers do not share a location, so the assign list shows only their open jobs.
 
 ## API
 

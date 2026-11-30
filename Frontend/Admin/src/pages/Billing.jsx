@@ -86,7 +86,7 @@ function BillingForm({ billing, roadDistance, busy, onSave }) {
         <h2>Driver pay &amp; commission</h2>
         <p className="hint">
           Trip fee = trip distance × rate per km. The driver receives the trip fee minus commission,
-          and GST on that commission.
+          and GST on that commission. Service zones can set their own rates.
         </p>
         {!(billing.driver.pickupPerKm && billing.driver.deliveryPerKm && billing.shop?.lat) && (
           <div className="notice billing__notice">
@@ -113,7 +113,15 @@ function BillingForm({ billing, roadDistance, busy, onSave }) {
         </div>
       </section>
 
-      <ShopLocation shop={values.shop} roadDistance={roadDistance} onChange={setShop} />
+      <ShopLocation
+        shop={values.shop}
+        note={`Trip distance is measured one way, from here to the customer. Zones can have their own shop. ${
+          roadDistance
+            ? 'Google road distance is on.'
+            : 'No Google server key is set, so distances are straight-line estimates between map pins.'
+        }`}
+        onChange={setShop}
+      />
 
       <section className="card block">
         <h2>GST</h2>

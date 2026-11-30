@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useAction, useResource } from '../hooks/hooks.js'
-import { formatRupees, METHODS, plural, STAGES } from '../utils/utils.js'
+import { dateTime, formatRupees, METHODS, plural, STAGES } from '../utils/utils.js'
 import FileViewer, { useProtectedFile } from './FileViewer.jsx'
 import { ConfirmModal, FormModal } from './Modal.jsx'
 import Bill from './Bill.jsx'
@@ -52,12 +52,15 @@ export default function OrderPanel({ code, onChange }) {
   else if (order.openJob) assignHint = `The driver accepted this ${order.openJob.type}.`
   else if (!order.drivers.length) assignHint = 'No driver is online right now.'
 
+  const sendToNearest = () => act('dispatch', {}, 'Request sent to the nearest driver')
+
   return (
     <aside className="card panel" aria-label={`Order ${order.code}`}>
       <div>
         <h2>#{order.code}</h2>
         <p className="panel__sub">
           {order.customerName} · {order.area}
+          {order.zone && ` · Zone: ${order.zone}`}
         </p>
       </div>
 
@@ -121,6 +124,33 @@ export default function OrderPanel({ code, onChange }) {
         </div>
       )}
 
+      {order.outsideZone && !done && (
+        <div className="notice">
+          <strong>Outside your service zones</strong>
+          <p>Assign any driver yourself. General charges and rates apply.</p>
+        </div>
+      )}
+
+      {order.dispatch && !done && (
+        <div className="dispatch">
+          <strong>{DISPATCH_TITLES[order.dispatch.state]}</strong>
+          <p className="hint">
+            {order.dispatch.message}
+            {order.dispatch.startAt && ` Starts ${dateTime(order.dispatch.startAt)}.`}
+          </p>
+          {!order.outsideZone && (
+            <button
+              type="button"
+              className="button button--soft button--block"
+              disabled={busy}
+              onClick={sendToNearest}
+            >
+              Send to nearest driver now
+            </button>
+          )}
+        </div>
+      )}
+
       <label className="field">
         Assign driver
         <select
@@ -131,7 +161,8 @@ export default function OrderPanel({ code, onChange }) {
           {!order.drivers.length && <option value="">No drivers online</option>}
           {order.drivers.map((driver) => (
             <option key={driver.id} value={driver.id}>
-              {driver.name} · {plural(driver.jobs, 'job')}
+              {driver.name} · {driver.km === null ? 'location unknown' : `${driver.km} km away`} ·{' '}
+              {plural(driver.jobs, 'job')}
             </option>
           ))}
         </select>
@@ -269,6 +300,13 @@ const DISTANCE_SOURCES = {
   road: 'Google road distance',
   estimate: 'estimate',
   admin: 'entered by admin',
+}
+
+const DISPATCH_TITLES = {
+  ready: 'Finding the nearest driver',
+  searching: 'Waiting for a nearby driver',
+  scheduled: 'Driver search scheduled',
+  manual: 'Not assigned automatically',
 }
 
 /** What the current trip pays, and the distance behind it. */

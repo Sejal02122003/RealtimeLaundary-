@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { useRouter } from '../routes/router.jsx'
 import { useSession } from '../context/session.jsx'
+import { useDriverLocation } from '../context/location.jsx'
+import LiveMap from '../../../User/src/components/LiveMap.jsx'
 import { useResource } from '../hooks/useResource.js'
 import {
   clockTime,
@@ -33,7 +35,8 @@ const CASH_OPTIONS = [
 const MISSED_REASONS = ['Customer unavailable', 'Wrong address', 'Customer asked to reschedule']
 
 export default function JobDetail({ jobId }) {
-  const { data, error, reload } = useResource(`/jobs/${jobId}`)
+  // Refreshes so the customer's live position keeps moving.
+  const { data, error, reload } = useResource(`/jobs/${jobId}`, { interval: 10_000 })
 
   if (!data) {
     return (
@@ -55,7 +58,7 @@ export default function JobDetail({ jobId }) {
     <main className="screen">
       <Header title={jobTitle(job)} subtitle={subtitle} />
       {job.status === 'assigned' ? (
-        <JobForm job={job} />
+        <JobForm job={job} customerLive={data.customerLive} />
       ) : (
         <div className="screen__scroll">
           <div className="card">
@@ -84,7 +87,42 @@ function closedNote(job, today) {
   return job.closedAt ? historyDetail(job, today) : 'Accept or decline it from the Jobs screen.'
 }
 
-function ContactCard({ job }) {
+/** The driver and the customer on one map; the address alone if it has no pin. */
+function TripMap({ job, customerLive }) {
+  const { position } = useDriverLocation()
+  const target = customerLive ?? job.customer.location
+  if (!target) return <MapPreview customer={job.customer} />
+
+  const markers = [
+    {
+      id: customerLive ? 'live' : 'pin',
+      position: { lat: target.lat, lng: target.lng },
+      kind: 'customer',
+      label: 'C',
+      title: job.customer.name,
+    },
+    position && {
+      id: 'me',
+      position: { lat: position.lat, lng: position.lng },
+      kind: 'driver',
+      label: 'You',
+      title: 'You',
+    },
+  ].filter(Boolean)
+
+  return (
+    <>
+      <LiveMap markers={markers} />
+      {customerLive && (
+        <p className="live-customer" role="status">
+          {job.customer.name} is sharing their live location.
+        </p>
+      )}
+    </>
+  )
+}
+
+function ContactCard({ job, customerLive }) {
   const { customer } = job
   const detail =
     job.type === 'pickup'
@@ -104,7 +142,12 @@ function ContactCard({ job }) {
         </div>
       </div>
       <div className="contact__actions">
-        <a className="button button--blue" href={mapsUrl(customer)} target="_blank" rel="noreferrer">
+        <a
+          className="button button--blue"
+          href={mapsUrl(customer, customerLive)}
+          target="_blank"
+          rel="noreferrer"
+        >
           <Icon name="navigate" size={18} />
           Navigate
         </a>
@@ -117,7 +160,7 @@ function ContactCard({ job }) {
   )
 }
 
-function JobForm({ job }) {
+function JobForm({ job, customerLive }) {
   const isPickup = job.type === 'pickup'
   const isCod = !isPickup && job.payment.method === 'cod'
   const { navigate } = useRouter()
@@ -208,8 +251,8 @@ function JobForm({ job }) {
     <>
       <form className="screen__form" onSubmit={handleSubmit} noValidate>
         <div className="screen__scroll job-detail stagger">
-          {isPickup && <MapPreview customer={job.customer} />}
-          <ContactCard job={job} />
+          <TripMap job={job} customerLive={customerLive} />
+          <ContactCard job={job} customerLive={customerLive} />
 
           {isPickup && (
             <section className="card counts">

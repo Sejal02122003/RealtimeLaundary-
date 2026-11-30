@@ -6,8 +6,8 @@ const toPoint = (shop) => {
   return shop?.lat && shop?.lng && Number.isFinite(point.lat + point.lng) ? point : undefined
 }
 
-/** The shop's position on the map, which trip distances are measured from. */
-export default function ShopLocation({ shop, roadDistance, onChange }) {
+/** A shop's position on the map, which trip distances are measured from. */
+export default function ShopLocation({ title = 'Shop location', note, shop, onChange }) {
   const bind = (name) => ({
     value: shop?.[name] ?? '',
     onChange: (e) => onChange({ [name]: e.target.value }),
@@ -16,13 +16,8 @@ export default function ShopLocation({ shop, roadDistance, onChange }) {
 
   return (
     <section className="card block">
-      <h2>Shop location</h2>
-      <p className="hint">
-        Trip distance is measured one way, from here to the customer.{' '}
-        {roadDistance
-          ? 'Google road distance is on.'
-          : 'No Google server key is set, so distances are straight-line estimates between map pins.'}
-      </p>
+      <h2>{title}</h2>
+      <p className="hint">{note}</p>
       {hasMapsKey && (
         <LocationPicker
           initial={toPoint(shop)}

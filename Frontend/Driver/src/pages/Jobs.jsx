@@ -5,6 +5,8 @@ import { useResource } from '../hooks/useResource.js'
 import { formatRupees, jobWindow, longDate, plural } from '../utils/utils.js'
 import { STATE_TEXT, approvedAlerts } from '../utils/verification.js'
 import CountUp from '../components/CountUp.jsx'
+import Countdown from '../components/Countdown.jsx'
+import LiveStatus from '../components/LiveStatus.jsx'
 import Icon from '../components/Icon.jsx'
 import LoadState from '../components/LoadState.jsx'
 import VanArt from '../components/VanArt.jsx'
@@ -151,7 +153,7 @@ function Dashboard() {
                   <h2>New {offer.type} request</h2>
                   <p>
                     {[
-                      offer.customer.area,
+                      offer.zoneName || offer.customer.area,
                       offer.distanceKm != null && `${offer.distanceKm} km`,
                       jobWindow(offer, today),
                     ]
@@ -165,6 +167,7 @@ function Dashboard() {
                 {offer.pay.commission > 0 &&
                   ` · fee ${formatRupees(offer.pay.gross)} less commission`}
               </p>
+              {offer.offerExpiresAt && <Countdown until={offer.offerExpiresAt} />}
               <div className="offer__actions">
                 <button
                   type="button"
@@ -185,6 +188,8 @@ function Dashboard() {
               </div>
             </section>
           )}
+
+          <LiveStatus />
 
           {approvedAlerts(driver).map((alert) => (
             <Link

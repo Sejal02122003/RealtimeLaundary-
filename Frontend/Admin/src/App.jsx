@@ -11,6 +11,8 @@ import Banners from './pages/Banners.jsx'
 import Billing from './pages/Billing.jsx'
 import Referrals from './pages/Referrals.jsx'
 import Finance from './pages/Finance.jsx'
+import Zones from './pages/Zones.jsx'
+import Dispatch from './pages/Dispatch.jsx'
 import Reports from './pages/Reports.jsx'
 
 const ROUTES = {
@@ -18,6 +20,8 @@ const ROUTES = {
   '/orders': Orders,
   '/customers': Customers,
   '/drivers': Drivers,
+  '/zones': Zones,
+  '/live': Dispatch,
   '/services': Services,
   '/banners': Banners,
   '/billing': Billing,

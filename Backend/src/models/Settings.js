@@ -59,6 +59,13 @@ const settingsSchema = new mongoose.Schema({
     // Where trip distances are measured from.
     shop: { address: String, lat: Number, lng: Number },
   },
+  // Automatic assignment of trips to drivers by live location.
+  dispatch: {
+    enabled: { type: Boolean, default: true },
+    radiusKm: { type: Number, default: 5 },
+    offerSeconds: { type: Number, default: 120 }, // time a driver has to answer
+    leadMinutes: { type: Number, default: 60 }, // search starts this long before pickup
+  },
   // Nothing is paid out until an admin saves a complete set of rules.
   referral: {
     confirmed: { type: Boolean, default: false },

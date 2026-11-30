@@ -63,6 +63,14 @@ const driverSchema = new mongoose.Schema(
     // What the driver may do. Progress through verification is in `verification`.
     status: { type: String, enum: ['pending', 'approved', 'blocked'], default: 'pending' },
     online: { type: Boolean, default: false },
+    // The live position, sent by the app while the driver is online.
+    location: {
+      type: new mongoose.Schema(
+        { lat: Number, lng: Number, accuracy: Number, at: Date },
+        { _id: false },
+      ),
+      default: undefined,
+    },
   },
   { timestamps: true },
 );

@@ -1,7 +1,7 @@
 const express = require('express');
 const { getSettings } = require('../../models/Settings');
 const { computeBill, driverPay } = require('../../services/billing');
-const { hasPoint, hasRoadKey } = require('../../services/distance');
+const { readShop, hasPoint, hasRoadKey } = require('../../services/distance');
 const { HttpError, text, parseWholeNumber } = require('../../utils/http');
 
 const MAX_FEE = 10000;
@@ -35,18 +35,6 @@ function decimal(value, label, max, places) {
     throw new HttpError(400, `${label} must be between 0 and ${max}`);
   }
   return Math.round(number * 10 ** places) / 10 ** places;
-}
-
-/** The shop's map position, or an empty one if it has not been set. */
-function readShop(input) {
-  const address = words(input?.address, 'shop address', { max: 200, required: false });
-  const [lat, lng] = ['lat', 'lng'].map((key) => String(input?.[key] ?? '').trim());
-  if (!lat && !lng) return { address };
-  const point = { lat: Number(lat), lng: Number(lng) };
-  if (!lat || !lng || !(Math.abs(point.lat) <= 90) || !(Math.abs(point.lng) <= 180)) {
-    throw new HttpError(400, 'Enter both the shop latitude and longitude correctly');
-  }
-  return { address, ...point };
 }
 
 function words(value, label, { max, required }) {

@@ -10,6 +10,7 @@ const { notFound, errorHandler } = require('./src/middleware/errors');
 const driverRoutes = require('./src/routes/driver');
 const adminRoutes = require('./src/routes/admin');
 const { Job } = require('./src/models/Job');
+const { startDispatcher } = require('./src/services/dispatch');
 
 const app = express();
 const PORT = Number(process.env.PORT) || 5000;
@@ -36,6 +37,7 @@ async function startServer() {
     await connectDB();
     // Replaces job indexes left by earlier versions.
     await Job.syncIndexes();
+    startDispatcher();
   } catch (err) {
     // Log the error without crashing so local API routes can still be tested if DB is unreachable.
     console.error('MongoDB connection failed:', err.message);

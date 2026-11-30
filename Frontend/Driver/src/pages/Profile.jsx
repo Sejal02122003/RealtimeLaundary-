@@ -1,5 +1,6 @@
 import { Link } from '../routes/router.jsx'
 import { useSession } from '../context/session.jsx'
+import { useDriverLocation } from '../context/location.jsx'
 import { useResource } from '../hooks/useResource.js'
 import { initials, spacedPhone } from '../utils/utils.js'
 import { STATE_TEXT, VEHICLE_TYPES, approvedAlerts, fullDate } from '../utils/verification.js'
@@ -27,11 +28,13 @@ export default function Profile() {
 
 function ProfileDetails({ driver }) {
   const { signOut } = useSession()
+  const { reply } = useDriverLocation()
   const { vehicle, personal, licence } = driver
   const alerts = driver.status === 'approved' ? approvedAlerts(driver) : []
   const status = STATE_TEXT[driver.verification.state]
 
   const rows = [
+    ['Current zone', reply?.zone],
     ['Vehicle', VEHICLE_TYPES.find((v) => v.id === vehicle.type)?.label],
     ['Number plate', vehicle.plate],
     ['Licence valid until', licence.expiresOn && fullDate(licence.expiresOn)],

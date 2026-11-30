@@ -11,6 +11,8 @@ const { createCommissions } = require('./commissions');
 const { issueInvoice } = require('./invoices');
 const { driverPay } = require('./billing');
 const { tripDistance, hasPoint } = require('./distance');
+const { rulesFor } = require('./zones');
+const { Zone } = require('../models/Zone');
 const { dayKey, atTime, addDays } = require('../utils/time');
 const { HttpError } = require('../utils/http');
 
@@ -53,15 +55,25 @@ function nextDue(time, chosen) {
   return { day, dueAt: atTime(day, time) };
 }
 
-/** `distanceKm` is the admin's own figure; without it the distance is measured. */
-async function assignDriver(order, driver, { distanceKm } = {}) {
+/**
+ * Offers the order's next trip to a driver. `distanceKm` is the admin's own
+ * figure; without it the distance is measured. An `auto` offer never replaces
+ * another driver's and runs out if it is not answered.
+ */
+async function assignDriver(order, driver, { distanceKm, auto = false } = {}) {
   assertOpen(order);
   const leg = legFor(order);
   if (!leg) throw new HttpError(409, 'Mark the order ready for delivery first');
 
-  const { slots, billing } = await getSettings();
+  const [settings, zone] = await Promise.all([
+    getSettings(),
+    order.zone?.id ? Zone.findById(order.zone.id) : null,
+  ]);
+  const { billing } = rulesFor(settings, zone);
+  const { slots, dispatch } = settings;
   const slot = slots.find((s) => s.id === order.pickupSlot) ?? slots[0];
   const isPickup = leg === 'pickup';
+
   if (!billing.driver[`${leg}PerKm`]) {
     throw new HttpError(409, `Set the ${leg} rate per km in Fees, GST & commission first`);
   }
@@ -81,14 +93,21 @@ async function assignDriver(order, driver, { distanceKm } = {}) {
   }
   const { net, ...pay } = driverPay(billing, leg, distance.km);
 
-  await cancelJobs(order.code);
-  await Job.updateMany({ orderId: order.code, type: leg }, { current: false });
+  if (!auto) await cancelJobs(order.code);
+  // With `auto`, a trip another driver holds stays current and blocks this one.
+  await Job.updateMany(
+    { orderId: order.code, type: leg, status: { $nin: OPEN_JOB } },
+    { current: false },
+  );
   try {
     await Job.create({
       orderId: order.code,
       type: leg,
       driver: driver._id,
       status: 'offered',
+      auto,
+      offerExpiresAt: auto ? new Date(Date.now() + dispatch.offerSeconds * 1000) : undefined,
+      zoneName: order.zone?.name,
       ...nextDue(isPickup ? slot.end : DELIVERY_BY, isPickup ? order.pickupDay : order.deliveryDay),
       slotLabel: isPickup ? slot.label : '',
       customer: {
@@ -97,6 +116,7 @@ async function assignDriver(order, driver, { distanceKm } = {}) {
         address: order.address,
         area: order.area,
         note: order.instructions,
+        location: order.location,
       },
       distanceKm: distance.km,
       distanceSource: distance.source,
@@ -192,13 +212,14 @@ async function syncFromJob(job) {
 
   if (job.status === 'assigned') {
     if (!isPickup && order.stage === STAGE.READY) order.stage = STAGE.OUT_FOR_DELIVERY;
-  } else if (['declined', 'missed', 'cancelled'].includes(job.status)) {
+  } else if (['declined', 'expired', 'missed', 'cancelled'].includes(job.status)) {
     if (String(order.driver) !== String(job.driver)) return;
     order.driver = null;
     order.driverName = '';
     if (isPickup && order.stage === STAGE.PICKUP_ASSIGNED) order.stage = STAGE.BOOKED;
     if (!isPickup && order.stage === STAGE.OUT_FOR_DELIVERY) order.stage = STAGE.READY;
   } else if (job.status === 'done') {
+    order.liveLocation = undefined; // the trip is over
     if (isPickup) {
       order.pieces = job.pieces;
       if (order.stage <= STAGE.PICKUP_ASSIGNED) order.stage = STAGE.PICKED_UP;

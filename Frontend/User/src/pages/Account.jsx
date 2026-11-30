@@ -17,7 +17,7 @@ const SHEET_TITLES = {
 
 export default function Account() {
   const { navigate } = useRouter()
-  const { customer, request, signOut } = useStore()
+  const { customer, catalog, request, signOut } = useStore()
   const orders = useResource('/orders')
   const showToast = useToast()
   const [sheet, setSheet] = useState(null)
@@ -94,6 +94,8 @@ export default function Account() {
                     {a.id === customer.defaultAddressId && ' · Default'}
                   </h3>
                   <p>{a.line}</p>
+                  {catalog.areas?.[a.id]?.zone && <p>Service area: {catalog.areas[a.id].zone}</p>}
+                  {catalog.areas?.[a.id]?.outside && <p>Outside our service areas</p>}
                 </div>
               </button>
             </li>

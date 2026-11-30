@@ -5,13 +5,17 @@ const jobSchema = new mongoose.Schema(
     orderId: { type: String, required: true },
     type: { type: String, enum: ['pickup', 'delivery'], required: true },
     driver: { type: mongoose.Schema.Types.ObjectId, ref: 'Driver', required: true },
-    // offered -> assigned -> done | missed, or offered -> declined.
+    // offered -> assigned -> done | missed, or offered -> declined | expired.
     // An admin can cancel a job that is still offered or assigned.
     status: {
       type: String,
-      enum: ['offered', 'assigned', 'done', 'missed', 'declined', 'cancelled'],
+      enum: ['offered', 'assigned', 'done', 'missed', 'declined', 'expired', 'cancelled'],
       default: 'offered',
     },
+    // Offered by automatic assignment, which withdraws it after `offerExpiresAt`.
+    auto: { type: Boolean, default: false },
+    offerExpiresAt: Date,
+    zoneName: String,
     // False once a job has been replaced, so the order can be assigned again.
     current: { type: Boolean, default: true },
     day: { type: String, required: true }, // "YYYY-MM-DD"
@@ -23,6 +27,7 @@ const jobSchema = new mongoose.Schema(
       address: { type: String, required: true },
       area: { type: String, required: true },
       note: { type: String, default: '' },
+      location: { type: new mongoose.Schema({ lat: Number, lng: Number }, { _id: false }) },
     },
     // One way between the shop and the customer.
     distanceKm: Number,
@@ -76,7 +81,7 @@ jobSchema.index({ driver: 1, status: 1, closedAt: -1 });
 
 /** The job as the app sees it. The customer's OTP is never included. */
 jobSchema.methods.toClient = function toClient() {
-  const { name, phone, address, area, note } = this.customer;
+  const { name, phone, address, area, note, location } = this.customer;
   return {
     id: this.id,
     orderId: this.orderId,
@@ -85,7 +90,16 @@ jobSchema.methods.toClient = function toClient() {
     day: this.day,
     slotLabel: this.slotLabel,
     dueAt: this.dueAt,
-    customer: { name, phone, address, area, note },
+    customer: {
+      name,
+      phone,
+      address,
+      area,
+      note,
+      location: location ? { lat: location.lat, lng: location.lng } : null,
+    },
+    zoneName: this.zoneName ?? '',
+    offerExpiresAt: this.status === 'offered' ? (this.offerExpiresAt ?? null) : null,
     distanceKm: this.distanceKm,
     service: this.service,
     bags: this.bags,

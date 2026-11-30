@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { api } from '../api/client.js'
+import { useLiveShare } from '../hooks/useLiveShare.js'
 
 const TOKEN_KEY = 'freshfold-customer-token'
 const BOOKING_KEY = 'freshfold-booking'
@@ -9,6 +10,8 @@ const EMPTY_BOOKING = {
   category: 'wash-iron',
   cart: {},
   addressId: null,
+  // True once the customer picks an address, so it is not detected again.
+  addressChosen: false,
   date: null,
   slot: null,
   instructions: '',
@@ -49,6 +52,8 @@ export function StoreProvider({ children }) {
   const [pending, setPending] = useState(null)
   const [booking, setBookingState] = useState(savedBooking)
   const [account, setAccount] = useState(SIGNED_OUT)
+  // The order whose driver is being sent this phone's position.
+  const [sharing, setSharing] = useState(null)
 
   useEffect(() => {
     write(BOOKING_KEY, JSON.stringify(booking))
@@ -59,6 +64,7 @@ export function StoreProvider({ children }) {
     setToken(null)
     setAccount(SIGNED_OUT)
     setBookingState(EMPTY_BOOKING)
+    setSharing(null)
   }, [])
 
   /** An API call made as the signed-in customer. An expired session signs out. */
@@ -91,8 +97,23 @@ export function StoreProvider({ children }) {
     if (token) reload()
   }, [token, reload])
 
+  const sendPosition = useCallback(
+    async (position) => {
+      try {
+        await request(`/orders/${sharing}/location`, { method: 'POST', body: position })
+      } catch (err) {
+        // The trip has ended.
+        if (err.status === 409 || err.status === 404) setSharing(null)
+        throw err
+      }
+    },
+    [sharing, request],
+  )
+  const { status: shareStatus } = useLiveShare(Boolean(sharing), sendPosition)
+
   const actions = useMemo(
     () => ({
+      setSharing,
       startLogin: setPending,
       signIn: (value) => {
         write(TOKEN_KEY, value)
@@ -117,8 +138,19 @@ export function StoreProvider({ children }) {
   }, [request, clear])
 
   const value = useMemo(
-    () => ({ token, pending, booking, ...account, request, reload, signOut, actions }),
-    [token, pending, booking, account, request, reload, signOut, actions],
+    () => ({
+      token,
+      pending,
+      booking,
+      sharing,
+      shareStatus,
+      ...account,
+      request,
+      reload,
+      signOut,
+      actions,
+    }),
+    [token, pending, booking, sharing, shareStatus, account, request, reload, signOut, actions],
   )
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>
@@ -130,5 +162,19 @@ export const useDefaultAddress = () => {
   const { customer } = useStore()
   return (
     customer.addresses.find((a) => a.id === customer.defaultAddressId) ?? customer.addresses[0] ?? null
+  )
+}
+
+/** Zone, minimum order and pickup times for a saved address. */
+export const useArea = (address) => {
+  const { catalog } = useStore()
+  return (
+    catalog.areas?.[address?.id] ?? {
+      zone: null,
+      outside: false,
+      pinned: true,
+      minOrder: catalog.rules.minOrder,
+      slots: catalog.slots,
+    }
   )
 }

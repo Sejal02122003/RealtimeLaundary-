@@ -11,6 +11,7 @@ const FILTERS = [
   ['in-progress', 'In progress'],
   ['out-for-delivery', 'Out for delivery'],
   ['delivered', 'Delivered'],
+  ['outside-zone', 'Outside zones'],
 ]
 
 export default function Orders() {
@@ -64,7 +65,7 @@ export default function Orders() {
           <div>
             <Stale error={error} />
             <Table
-              columns={['Order', 'Customer', 'Amount', 'Payment', 'Status', 'Driver']}
+              columns={['Order', 'Customer', 'Zone', 'Amount', 'Payment', 'Status', 'Driver']}
               empty="No orders match."
             >
               {data.orders.map((order) => {
@@ -81,6 +82,9 @@ export default function Orders() {
                       </button>
                     </td>
                     <td>{order.customerName}</td>
+                    <td>
+                      {order.outsideZone ? <Badge tone="amber">Outside</Badge> : order.zone || '–'}
+                    </td>
                     <td className="strong">{formatRupees(order.total)}</td>
                     <td>{METHODS[order.method]}</td>
                     <td>

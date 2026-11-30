@@ -64,8 +64,12 @@ export function jobWindow(job, today = dayKey(Date.now())) {
 export const destinationOf = ({ address, area }) =>
   address.includes(area) ? address : `${address}, ${area}`
 
-export const mapsUrl = (customer) =>
-  `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destinationOf(customer))}`
+/** Directions to the customer: where they are now, else their pin, else the address. */
+export const mapsUrl = (customer, live) => {
+  const point = live ?? customer.location
+  const destination = point ? `${point.lat},${point.lng}` : destinationOf(customer)
+  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}`
+}
 
 function outcome(job) {
   if (job.status === 'missed') return job.missedReason

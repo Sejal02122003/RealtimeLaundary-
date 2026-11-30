@@ -1378,3 +1378,36 @@ label.capture {
 .offer__earn strong {
   font-size: 16px;
 }
+
+/* ---------- Live location ---------- */
+.live-status {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 16px;
+  background: var(--amber-bg);
+  border-radius: var(--radius);
+  color: var(--amber-ink);
+  font-size: 13px;
+}
+
+.live-status span {
+  font-weight: 500;
+}
+
+.live-status--on {
+  background: #e3f4ec;
+  color: #0b5c44;
+}
+
+.offer__timer {
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.live-customer {
+  color: #0b5c44;
+  font-size: 13px;
+  font-weight: 700;
+}

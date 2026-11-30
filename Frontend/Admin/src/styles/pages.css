@@ -1343,3 +1343,67 @@
     display: none;
   }
 }
+
+/* ---------- Zones and dispatch ---------- */
+.zone-form {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  max-width: 860px;
+}
+
+.zone-form .block + .block {
+  margin-top: 0;
+}
+
+.zone-form__slots {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 12px;
+}
+
+.zone-form__heading {
+  margin-top: 28px;
+}
+
+.zone-map {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.zone-map__search {
+  display: flex;
+  gap: 10px;
+}
+
+.zone-map__search .search {
+  flex: 1;
+  max-width: none;
+}
+
+.zone-map__canvas {
+  height: min(60vh, 480px);
+  background: var(--surface);
+  border-radius: 12px;
+}
+
+.zone-map__tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.zone-map__tools .hint {
+  flex: 1;
+  min-width: 220px;
+  margin: 0;
+}
+
+.dispatch {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}

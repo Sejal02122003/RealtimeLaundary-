@@ -66,6 +66,11 @@ router.post('/register', async (req, res) => {
 
 router.post('/logout', requireDriver, async (req, res) => {
   await req.session.deleteOne();
+  // A driver who has logged out takes no requests and is not followed.
+  await req.driver.constructor.updateOne(
+    { _id: req.driver._id },
+    { online: false, $unset: { location: 1 } },
+  );
   res.status(204).end();
 });
 
